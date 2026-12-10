@@ -177,7 +177,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setMode(m: String) {
+    fun changeMode(m: String) {
         val old = mode
         mode = m
         viewModelScope.launch(Dispatchers.IO) {

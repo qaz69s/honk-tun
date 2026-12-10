@@ -112,7 +112,7 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
                 Label("出站模式")
                 SpacerH(14.dp)
                 val modes = listOf("rule", "global", "direct")
-                Segmented(listOf("规则", "全局", "直连"), modes.indexOf(vm.mode), enabled = vm.apiOk) { vm.setMode(modes[it]) }
+                Segmented(listOf("规则", "全局", "直连"), modes.indexOf(vm.mode), enabled = vm.apiOk) { vm.changeMode(modes[it]) }
             }
             SpacerH(12.dp)
         }
