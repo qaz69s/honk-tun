@@ -32,7 +32,7 @@ pkg_uids() {
   done
 }
 
-# 私有网段（LAN_PROXY=1 时可走代理）；回环、链路本地、组播、广播始终直连
+# 私有网段：默认进 TUN 按 config.dae 规则走（LAN_PROXY=0 时强制直连）；回环、链路本地、组播、广播始终直连
 is_lan() {
   case "$1" in 10.*|100.64.*|172.16.*|192.168.*|fc00::*) return 0 ;; *) return 1 ;; esac
 }
@@ -57,7 +57,7 @@ net_up() {
     # 局域网/保留地址直连
     if [ $f = 4 ]; then list=$BYPASS4; else list=$BYPASS6; fi
     for net in $list; do
-      if [ "$LAN_PROXY" = 1 ] && is_lan "$net"; then
+      if [ "${LAN_PROXY:-1}" = 1 ] && is_lan "$net"; then
         # 局域网走代理：只有应用自己发出的连接进 TUN；系统进程（热点 DHCP/DNS 等）和转发/回包仍直连
         ipx $f rule add not iif lo to "$net" pref $P_BYPASS goto $P_END
         ipx $f rule add iif lo uidrange 0-9999 to "$net" pref $P_BYPASS goto $P_END
@@ -93,7 +93,7 @@ net_up() {
     [ "$IPV6" = 1 ] && ip6tables -I FORWARD -i "$TUN" -j ACCEPT 2>/dev/null
     [ "$IPV6" = 1 ] && ip6tables -I FORWARD -o "$TUN" -j ACCEPT 2>/dev/null
   fi
-  log "routing up ($APP_MODE, ipv6=$IPV6, tether=$TETHER, lan=${LAN_PROXY:-0})"
+  log "routing up ($APP_MODE, ipv6=$IPV6, tether=$TETHER, lan=${LAN_PROXY:-1})"
 }
 
 # global.bootstrap_resolver of config.dae as an ip:port list for --dns (only resolves node server hostnames);

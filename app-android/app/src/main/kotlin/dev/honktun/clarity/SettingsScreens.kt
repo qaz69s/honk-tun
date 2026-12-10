@@ -102,7 +102,7 @@ fun SettingsScreen(
             InsetDivider()
             SwitchRow("热点共享代理", "热点设备也走代理", s["TETHER"] == "1", editable) { vm.saveSettings(mapOf("TETHER" to if (it) "1" else "0")) }
             InsetDivider()
-            SwitchRow("局域网走代理", "内网地址也走代理", s["LAN_PROXY"] == "1", editable) { vm.saveSettings(mapOf("LAN_PROXY" to if (it) "1" else "0")) }
+            SwitchRow("局域网强制直连", "默认按配置规则走", s["LAN_PROXY"] == "0", editable) { vm.saveSettings(mapOf("LAN_PROXY" to if (it) "0" else "1")) }
             InsetDivider()
             SwitchRow("IPv6", "IPv6 也走代理", s["IPV6"] == "1", editable) { vm.saveSettings(mapOf("IPV6" to if (it) "1" else "0")) }
         }

@@ -90,6 +90,8 @@ routing {
     domain(geosite:youtube, geosite:netflix, geosite:disney, geosite:hbo, geosite:primevideo, geosite:twitch, geosite:spotify) -> media
     # AI services.
     domain(geosite:openai, geosite:anthropic) -> ai
+    # LAN / private addresses.
+    dip(geoip:private) -> direct
     # Mainland China.
     domain(geosite:cn) -> direct
     dip(geoip:cn) -> direct
