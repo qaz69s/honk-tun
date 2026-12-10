@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 白色电源键，画在 108dp 自适应图标的中间 66dp 安全区里 -->
+<!-- Honk Box：等轴立方体，橙色顶面 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:translateX="30" android:translateY="30">
-        <path
-            android:pathData="M24,6 L24,24 M36.2,13.6 A17,17 0,1,1 11.8,13.6"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="4.5"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.12" android:scaleY="1.12" android:translateY="-1">
+        <path android:pathData="M54,29 L75.6,41.5 L54,54 L32.4,41.5Z" android:fillColor="#FF6B3D"
+            android:strokeColor="#FF6B3D" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M32.4,45.5 L52,56.8 L52,81 L32.4,69.7Z" android:fillColor="#FFFFFF"
+            android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineJoin="round" />
+        <path android:pathData="M75.6,45.5 L56,56.8 L56,81 L75.6,69.7Z" android:fillColor="#CFC9BF"
+            android:strokeColor="#CFC9BF" android:strokeWidth="3" android:strokeLineJoin="round" />
     </group>
 </vector>

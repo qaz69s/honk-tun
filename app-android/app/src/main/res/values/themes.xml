@@ -2,6 +2,7 @@
 <resources>
     <color name="cream">#F5F1EA</color>
     <color name="orange">#FF6B3D</color>
+    <color name="icon_bg">#1F1D1A</color>
     <style name="Theme.Clarity" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/cream</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
