@@ -35,6 +35,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
 
+    // Wi-Fi auto start/stop
+    var smartSupported by mutableStateOf(true)
+    var smartSsid by mutableStateOf("")
+    var smartNet by mutableStateOf("")
+    var smartList by mutableStateOf<List<String>>(emptyList())
+
     var apiOk by mutableStateOf(false)
     var traffic by mutableStateOf<Traffic?>(null)
     val downHistory = mutableStateListOf<Long>()
@@ -132,7 +138,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     /** Writes [changes] to settings.conf and restarts honk when it runs. */
-    fun saveSettings(changes: Map<String, String>, done: (() -> Unit)? = null) {
+    fun saveSettings(changes: Map<String, String>, restart: Boolean = true, done: (() -> Unit)? = null) {
         if (busy) return
         busy = true
         viewModelScope.launch(Dispatchers.IO) {
@@ -145,7 +151,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val out = Root.writeSettings(settings.with(changes))
             if (out.code != 0) {
                 toast = "保存失败：" + out.text.takeLast(120)
-            } else if (running) {
+            } else if (running && restart) {
                 toast = "已保存，正在重启…"
                 Root.control("restart")
                 toast = "已保存并重启"
@@ -155,6 +161,44 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             refreshStatus()
             busy = false
             if (out.code == 0) done?.let { withContext(Dispatchers.Main) { it() } }
+        }
+    }
+
+    fun loadSmart() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val out = Root.smartStatus()
+            if (out.text.contains("NOSMART")) { smartSupported = false; return@launch }
+            smartSupported = true
+            val head = out.text.substringBefore("---LIST---")
+            fun v(k: String) = head.lines().firstOrNull { it.startsWith("$k=") }?.substringAfter('=')?.trim() ?: ""
+            smartSsid = v("ssid")
+            smartNet = v("net")
+            smartList = out.text.substringAfter("---LIST---", "").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+    }
+
+    /** SMART on/off needs no restart: only the watcher starts or stops. */
+    fun setSmart(on: Boolean) {
+        saveSettings(mapOf("SMART" to if (on) "1" else "0"), restart = false) {
+            viewModelScope.launch(Dispatchers.IO) {
+                Root.smart(if (on) "ensure" else "kill")
+                refreshStatus()
+            }
+        }
+    }
+
+    fun smartAdd(name: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val out = Root.smart("ssid add" + (name?.trim()?.takeIf { it.isNotEmpty() }?.let { " " + Root.q(it) } ?: ""))
+            if (out.code != 0) toast = out.text.trim().ifEmpty { "添加失败" }
+            loadSmart()
+        }
+    }
+
+    fun smartRemove(name: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            Root.smart("ssid remove " + Root.q(name))
+            loadSmart()
         }
     }
 

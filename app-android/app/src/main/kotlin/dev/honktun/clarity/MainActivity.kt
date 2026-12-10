@@ -55,7 +55,7 @@ enum class Tab(val icon: ImageVector, val label: String) {
     Settings(Glyph.Gear, "设置"),
 }
 
-enum class Sub { None, Logs, Apps, Editor }
+enum class Sub { None, Logs, Apps, Editor, Wifi }
 
 @Composable
 fun ClarityApp(vm: AppVm = viewModel()) {
@@ -84,6 +84,7 @@ fun ClarityApp(vm: AppVm = viewModel()) {
                 Sub.Logs -> LogsScreen(vm) { sub = Sub.None }
                 Sub.Apps -> AppsScreen(vm) { sub = Sub.None }
                 Sub.Editor -> EditorScreen(vm) { sub = Sub.None }
+                Sub.Wifi -> WifiScreen(vm) { sub = Sub.None }
                 Sub.None -> {
                     when (tab) {
                         Tab.Home -> HomeScreen(vm, openLogs = { sub = Sub.Logs }, openConfig = { tab = Tab.Settings })
@@ -94,6 +95,7 @@ fun ClarityApp(vm: AppVm = viewModel()) {
                             openApps = { sub = Sub.Apps },
                             openLogs = { sub = Sub.Logs },
                             openEditor = { sub = Sub.Editor },
+                            openWifi = { sub = Sub.Wifi },
                         )
                     }
                     BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }

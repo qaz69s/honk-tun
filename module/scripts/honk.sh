@@ -149,7 +149,11 @@ reseed_arg() {
 
 supervise() {
   rm -f "$STOPF"
+  fails=0
   while [ ! -f "$STOPF" ]; do
+    # 日志超过 2 MB 只留最后 2000 行
+    [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -gt 2097152 ] && { tail -n 2000 "$LOG" > "$LOG.tmp"; mv -f "$LOG.tmp" "$LOG"; }
+    t0=$(date +%s)
     dns=$(dns_arg)
     reseed=$(reseed_arg)
     log "starting honk-tund (dns $dns)${reseed:+, config.dae changed: re-importing}"
@@ -168,7 +172,11 @@ supervise() {
     wait $dpid
     log "honk-tund exited ($?)"
     net_down
-    [ -f "$STOPF" ] || sleep 3
+    [ -f "$STOPF" ] && break
+    # 守护：连续 5 次 30 秒内就退出就放弃，避免无限重启
+    if [ $(($(date +%s) - t0)) -lt 30 ]; then fails=$((fails + 1)); else fails=0; fi
+    if [ $fails -ge 5 ]; then log "honk-tund keeps crashing, giving up (see log above)"; break; fi
+    sleep $((fails * 2 + 3))
   done
   rm -f "$PIDF" "$RUN/daemon.pid"
 }
@@ -193,6 +201,7 @@ case "$1" in
   start)
     running && { echo "already running"; exit 0; }
     mkdir -p "$RUN"
+    rm -f "$RUN/smart.paused"
     kill_all
     : > "$LOG"
     net_down

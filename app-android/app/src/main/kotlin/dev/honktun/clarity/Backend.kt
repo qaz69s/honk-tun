@@ -120,6 +120,16 @@ object Root {
 
     fun control(cmd: String): Out = sh("sh $SH $cmd", 60)
 
+    const val SMART = "$MOD/scripts/smart.sh"
+
+    /** Wi-Fi auto start/stop: current network, decision, list. */
+    fun smartStatus(): Out = sh("[ -f $SMART ] || { echo NOSMART; exit 0; }; sh $SMART status; echo ---LIST---; sh $SMART ssid list", 20)
+
+    fun smart(args: String): Out = sh("sh $SMART $args", 20)
+
+    /** Single-quoted for the root shell. */
+    fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
+
     fun writeSettings(text: String): Out {
         val body = if (text.endsWith("\n")) text else text + "\n"
         return sh("cat > $SETTINGS.tmp <<'CLARITY_EOF'\n${body}CLARITY_EOF\nchmod 600 $SETTINGS.tmp && mv -f $SETTINGS.tmp $SETTINGS")

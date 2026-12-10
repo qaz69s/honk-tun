@@ -58,6 +58,7 @@ fun SettingsScreen(
     openApps: () -> Unit,
     openLogs: () -> Unit,
     openEditor: () -> Unit,
+    openWifi: () -> Unit,
 ) {
     LaunchedEffect(Unit) {
         vm.refreshStatus()
@@ -110,6 +111,8 @@ fun SettingsScreen(
         SectionTitle("运行")
         SettingsCard {
             SwitchRow("开机自启", null, vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
+            InsetDivider()
+            NavRow("Wi-Fi 自动启停", null, if (s["SMART"] == "1") "开" else "关", enabled = editable, onClick = openWifi)
             InsetDivider()
             NavRow("日志与诊断", null, null, onClick = openLogs)
             InsetDivider()
@@ -271,7 +274,7 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dim.Page),
             busy = vm.busy,
         ) {
-            vm.saveSettings(mapOf("APP_MODE" to mode, "APP_LIST" to picked.distinct().joinToString(" ")), onBack)
+            vm.saveSettings(mapOf("APP_MODE" to mode, "APP_LIST" to picked.distinct().joinToString(" ")), done = onBack)
         }
     }
 }
@@ -322,6 +325,84 @@ fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
         BentoCard(Modifier.fillMaxWidth().weight(1f).padding(bottom = Dim.Page), padding = 12.dp) {
             Box(Modifier.fillMaxSize().verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
                 Text(text.ifEmpty { "读取中…" }, color = Ink, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
+            }
+        }
+    }
+}
+
+// ======================= Wi-Fi 自动启停 =======================
+
+@Composable
+fun WifiScreen(vm: AppVm, onBack: () -> Unit) {
+    LaunchedEffect(Unit) { vm.loadSmart() }
+    Polling(5000) { vm.loadSmart() }
+    val s = vm.settings
+    val on = s["SMART"] == "1"
+    val editable = s.loaded && !vm.busy
+    var input by rememberSaveable { mutableStateOf("") }
+    val modes = listOf("stop_on_match", "start_on_match")
+    val cell = listOf("start", "stop", "keep")
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Dim.Page).padding(bottom = Dim.Page)) {
+        SubHeader("Wi-Fi 自动启停", onBack)
+        if (!vm.smartSupported) {
+            EmptyCard("模块版本太旧，先更新模块")
+            return@Column
+        }
+        SettingsCard {
+            SwitchRow("开启", "按连接的网络自动启停", on, editable) { vm.setSmart(it) }
+        }
+
+        SectionTitle("列表里的 Wi-Fi")
+        Segmented(listOf("停止代理", "才启动代理"), modes.indexOf(s["SMART_MODE"].ifEmpty { "stop_on_match" }).coerceAtLeast(0), editable) {
+            vm.saveSettings(mapOf("SMART_MODE" to modes[it]), restart = false)
+        }
+        SpacerH(Dim.Gap)
+        SectionTitle("移动数据时")
+        Segmented(listOf("启动", "停止", "不变"), cell.indexOf(s["SMART_ON_CELLULAR"].ifEmpty { "start" }).coerceAtLeast(0), editable) {
+            vm.saveSettings(mapOf("SMART_ON_CELLULAR" to cell[it]), restart = false)
+        }
+        SpacerH(Dim.Gap)
+
+        SectionTitle("Wi-Fi 列表")
+        SettingsCard {
+            val now = when (vm.smartNet) {
+                "wifi" -> vm.smartSsid
+                "cellular" -> "移动数据"
+                "none" -> "无网络"
+                else -> "读取中…"
+            }
+            val canAdd = vm.smartNet == "wifi" && vm.smartSsid.isNotEmpty() && vm.smartSsid !in vm.smartList
+            NavRow("添加当前 Wi-Fi", null, now, enabled = canAdd, chevron = canAdd) { vm.smartAdd(null) }
+            vm.smartList.forEach { name ->
+                InsetDivider()
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = Dim.RowH).padding(start = Dim.RowPadH, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(name, Modifier.weight(1f), color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable { vm.smartRemove(name) }, contentAlignment = Alignment.Center) {
+                        Icon(Glyph.Close, "删除", Modifier.size(18.dp), tint = Gray)
+                    }
+                }
+            }
+            InsetDivider()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Dim.RowH).padding(start = Dim.RowPadH, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (input.isEmpty()) Text("手动输入，支持 前缀* / *后缀", color = Gray, fontSize = 14.sp, maxLines = 1)
+                    BasicTextField(input, { input = it }, singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 14.sp), modifier = Modifier.fillMaxWidth())
+                }
+                Text(
+                    "添加",
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = input.isNotBlank()) { vm.smartAdd(input); input = "" }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = if (input.isNotBlank()) Orange else Gray,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
