@@ -47,6 +47,9 @@ class ConfigOverrideTest {
         assertTrue(r.changes.contains("data_dir 改为手机路径"))
         assertTrue(r.changes.any { it.startsWith("删除路由器专用设置") && "lan_interface" in it && "wan_interface" in it && "tproxy_port" in it && "auto_config_kernel_parameter" in it })
         assertTrue(r.changes.any { it.startsWith("添加 assets") })
+        assertTrue(r.changes.any { it.startsWith("删除 experimental.native_api") })
+        assertFalse(r.text.contains("experimental"))
+        assertFalse(r.text.contains("test-secret"))
         assertTrue(r.text.contains("    nfqueue_enable: false\n"))
         // tabs and the rest of the text survive byte for byte
         assertTrue(r.text.contains("\t  final: direct\n"))
@@ -118,9 +121,28 @@ class ConfigOverrideTest {
 
     @Test
     fun keysInsideNestedBlocksAndCommentsAreNotTouched() {
-        val src = "global {\n  data_dir: '/data/adb/honk/data'\n  nfqueue_enable: false\n  # tproxy_port: 1\n}\nassets { route: direct }\nexperimental {\n  native_api {\n    listen: '0.0.0.0:9527'\n  }\n}\n"
+        val src = "global {\n  data_dir: '/data/adb/honk/data'\n  nfqueue_enable: false\n  # tproxy_port: 1\n}\nassets { route: direct }\ngroup {\n  lan_interface {\n    policy: min\n  }\n}\n"
         val r = ConfigOverride.apply(src)
         assertEquals(src, r.text)
+    }
+
+    @Test
+    fun nativeApiDroppedOtherExperimentalKept() {
+        val base = "global {\n  data_dir: '/data/adb/honk/data'\n  nfqueue_enable: false\n}\nassets { route: direct }\n"
+        val src = base + "experimental {\n  native_api {\n    listen: '0.0.0.0:9527'\n    secret: 's'\n  }\n  clash_api { external_controller: '0.0.0.0:9090' }\n  cache_file {\n    enabled: true\n  }\n}\nrouting {\n  fallback: direct\n}\n"
+        val r = ConfigOverride.apply(src)
+        assertEquals(base + "experimental {\n  cache_file {\n    enabled: true\n  }\n}\nrouting {\n  fallback: direct\n}\n", r.text)
+        assertEquals(listOf("删除 experimental.native_api/clash_api（手机上的 API 由 honk-tund 提供，见 settings.conf）"), r.changes)
+        // lines after the removed block still map back to the source
+        assertEquals(12, r.sourceLine(r.text.lines().indexOf("  cache_file {") + 1))
+        assertEquals(ConfigOverride.apply(r.text).text, r.text)
+    }
+
+    @Test
+    fun experimentalLeftEmptyIsRemovedWithItsBlankLine() {
+        val base = "global {\n  data_dir: '/data/adb/honk/data'\n  nfqueue_enable: false\n}\nassets { route: direct }\n"
+        val r = ConfigOverride.apply(base + "experimental {\n  native_api {\n    enabled: true\n  }\n}\n\nrouting {\n  fallback: direct\n}\n")
+        assertEquals(base + "routing {\n  fallback: direct\n}\n", r.text)
     }
 
     @Test

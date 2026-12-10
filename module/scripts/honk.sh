@@ -123,14 +123,27 @@ net_down() {
   done
 }
 
+# honk 只在配置数据库为空时导入 config.dae；之后每次启动都跑库里的修订。
+# App 热更新成功后把 config.dae 的 sha256 写进 applied.sha；两者不一致（停机时改了配置、
+# 改了需要重启才生效的设置、旧版本遗留）就让 honk-tund --reseed 清掉修订记录重新导入，
+# 节点选择等其他状态保留；新配置导入失败时 honk-tund 自动回滚到旧配置并写 reseed.err。
+APPLIED=$HONK_DIR/applied.sha
+reseed_arg() {
+  want=$(sha256sum "$HONK_DIR/config.dae" 2>/dev/null | cut -d' ' -f1)
+  have=$(cat "$APPLIED" 2>/dev/null | tr -d ' \n')
+  [ -n "$want" ] && [ "$want" != "$have" ] && echo "--reseed $want --applied $APPLIED"
+}
+
 supervise() {
   rm -f "$STOPF"
   while [ ! -f "$STOPF" ]; do
     dns=$(dns_arg)
-    log "starting honk-tund (dns $dns)"
+    reseed=$(reseed_arg)
+    log "starting honk-tund (dns $dns)${reseed:+, config.dae changed: re-importing}"
+    # shellcheck disable=SC2086
     "$BIN" --config "$HONK_DIR/config.dae" --data-dir "$HONK_DIR/data" \
       --tun "$TUN" --mtu "$MTU" --mark "$MARK" --api "$API" --secret "$SECRET" \
-      --dns "$dns" >> "$LOG" 2>&1 &
+      --dns "$dns" $reseed >> "$LOG" 2>&1 &
     dpid=$!
     echo $dpid > "$RUN/daemon.pid"
     i=0

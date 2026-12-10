@@ -21,6 +21,12 @@ object Root {
     /** service.sh skips the boot start while this file exists. */
     const val NO_AUTOSTART = "$DIR/no_autostart"
 
+    /** sha256 of the config.dae the engine runs (written by the app after a hot apply, by honk-tund after a re-import). */
+    const val APPLIED = "$DIR/applied.sha"
+
+    /** Why honk-tund could not import a changed config.dae (it rolled back to the stored config). */
+    const val RESEED_ERR = "$DIR/reseed.err"
+
     class Out(val code: Int, val text: String)
 
     /** Runs [script] in a root shell fed through su's stdin; code -1 when su is missing, -2 on timeout. [onLine] streams output. */
@@ -67,6 +73,10 @@ object Root {
             cat $MOD/module.prop 2>/dev/null
             echo ---UPD---
             cat $MOD_UPDATE/module.prop 2>/dev/null
+            echo ---SHA---
+            sha256sum $DIR/config.dae 2>/dev/null | cut -d' ' -f1
+            echo ---APPLIED---
+            cat $APPLIED 2>/dev/null
             true
             """.trimIndent(),
         )
@@ -76,7 +86,9 @@ object Root {
         val head = out.text.substringBefore("---SETTINGS---")
         val settings = out.text.substringAfter("---SETTINGS---", "").substringBefore("---PROP---").trim()
         val prop = out.text.substringAfter("---PROP---", "").substringBefore("---UPD---")
-        val upd = out.text.substringAfter("---UPD---", "")
+        val upd = out.text.substringAfter("---UPD---", "").substringBefore("---SHA---")
+        val sha = out.text.substringAfter("---SHA---", "").substringBefore("---APPLIED---").trim().ifEmpty { null }
+        val applied = out.text.substringAfter("---APPLIED---", "").trim().ifEmpty { null }
         val state = when {
             "NOMOD" in head -> RootState.NoModule
             "RUN" in head -> RootState.Running
@@ -92,8 +104,16 @@ object Root {
             moduleCode = code,
             pendingVersion = propValue(upd, "version"),
             pendingCode = propValue(upd, "versionCode")?.toIntOrNull(),
+            configSha = sha,
+            appliedSha = applied,
         )
     }
+
+    /** Records config.dae as what the engine runs (after the API took it). */
+    fun markApplied(): Out = sh("sha256sum $DIR/config.dae | cut -d' ' -f1 > $APPLIED.tmp && chmod 600 $APPLIED.tmp && mv -f $APPLIED.tmp $APPLIED && rm -f $RESEED_ERR")
+
+    /** honk-tund's last re-import error, or null. */
+    fun reseedError(): String? = sh("[ -f $RESEED_ERR ] && cat $RESEED_ERR", 15).let { if (it.code == 0) it.text.trim().ifEmpty { null } else null }
 
     fun control(cmd: String): Out = sh("sh $SH $cmd", 60)
 
@@ -118,7 +138,13 @@ class Status(
     /** A module staged in modules_update (installed, waiting for a reboot). */
     val pendingVersion: String? = null,
     val pendingCode: Int? = null,
-)
+    /** sha256 of /data/adb/honk/config.dae, and of the config the engine last took (applied.sha). */
+    val configSha: String? = null,
+    val appliedSha: String? = null,
+) {
+    /** config.dae holds changes the engine has not taken yet. */
+    val configPending get() = ConfigApply.pending(configSha, appliedSha)
+}
 
 /** `key=value` from a module.prop text. */
 fun propValue(prop: String, key: String): String? =
@@ -160,7 +186,7 @@ class Settings(val raw: String) {
     }
 }
 
-class HttpError(val code: Int, body: String) : Exception("HTTP $code ${body.take(200)}")
+class HttpError(val code: Int, val body: String) : Exception("HTTP $code ${body.take(200)}")
 
 /** honk's native API (`/api/v1/...`) served by honk-tund. Blocking: call on Dispatchers.IO. */
 class Api {
@@ -168,13 +194,14 @@ class Api {
 
     @Volatile var secret = ""
 
-    fun call(method: String, path: String, body: String? = null, readTimeout: Int = 5000): String {
+    fun call(method: String, path: String, body: String? = null, readTimeout: Int = 5000, headers: Map<String, String> = emptyMap()): String {
         val c = URL("http://$base$path").openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
             c.connectTimeout = 1500
             c.readTimeout = readTimeout
             c.setRequestProperty("Accept", "application/json")
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (secret.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $secret")
             if (body != null) {
                 c.doOutput = true

@@ -156,6 +156,61 @@ fun Api.validateConfig(text: String): ValidationResult {
     return ValidationResult(j.optBoolean("valid", issues.none { it.level == "error" }), issues)
 }
 
+// ---- applying config.dae to the running engine (see ConfigApply) ----
+
+class ImportResult(val next: ConfigApply.Next, val message: String, val issues: List<ConfigIssue> = emptyList())
+
+private fun diagIssues(details: JSONObject?): Pair<List<ConfigApply.Diag>, List<ConfigIssue>> {
+    val arr = details?.optJSONArray("diagnostics") ?: JSONArray()
+    val diags = ArrayList<ConfigApply.Diag>()
+    val issues = ArrayList<ConfigIssue>()
+    for (i in 0 until arr.length()) {
+        val d = arr.optJSONObject(i) ?: continue
+        val level = d.optString("level", "error")
+        diags += ConfigApply.Diag(level, d.optString("code"))
+        val line = d.num("line")?.toInt() ?: d.optJSONObject("span").num("start_line")?.toInt()
+        issues += ConfigIssue(level, line, d.optString("message", d.optString("code")))
+    }
+    return diags to issues
+}
+
+private fun importFailure(error: JSONObject?, fallback: String): ImportResult {
+    val details = error?.optJSONObject("details")
+    val (diags, issues) = diagIssues(details)
+    val reason = details?.str("reason")
+    val msg = issues.firstOrNull { it.level == "error" }?.let { (it.line?.let { l -> "第 $l 行 " } ?: "") + it.message }
+        ?: listOfNotNull(error?.str("message"), reason).joinToString(" · ").ifEmpty { fallback }
+    return ImportResult(ConfigApply.afterImport(false, diags), msg, issues)
+}
+
+/**
+ * `POST /api/v1/x-honk/config/import {"replace":true}`: the engine re-reads config.dae from disk, validates it,
+ * hot-reloads it and records it as a new revision. Never throws.
+ */
+fun Api.importConfig(): ImportResult {
+    val body = try {
+        call(
+            "POST", "/api/v1/x-honk/config/import", JSONObject().put("replace", true).toString(), 30000,
+            mapOf("Idempotency-Key" to java.util.UUID.randomUUID().toString()),
+        )
+    } catch (e: HttpError) {
+        val err = runCatching { JSONObject(e.body).optJSONObject("error") }.getOrNull()
+        return importFailure(err, "HTTP ${e.code}")
+    } catch (e: Exception) {
+        return ImportResult(ConfigApply.Next.Restart, e.message ?: e.javaClass.simpleName)
+    }
+    val op = try {
+        finish(body, 60)
+    } catch (e: Exception) {
+        return ImportResult(ConfigApply.Next.Restart, e.message ?: "操作超时")
+    }
+    return if (op.optString("status") == "succeeded" || !op.has("status")) {
+        ImportResult(ConfigApply.Next.Done, "已热更新")
+    } else {
+        importFailure(op.optJSONObject("error"), "热更新失败")
+    }
+}
+
 /** Offline checks for when the engine is down: not empty, a dae document rather than HTML or a node list. */
 fun basicConfigCheck(text: String): String? {
     val t = text.trim()
@@ -306,10 +361,67 @@ object ConfigPull {
     fun mapIssues(v: ValidationResult, o: ConfigOverride.Result): ValidationResult =
         ValidationResult(v.valid, v.issues.map { it.copy(line = it.line?.let { l -> o.sourceLine(l) }) })
 
+    /** Polls until honk runs and its API answers, up to [seconds]. */
+    private fun waitForApi(api: Api, seconds: Int = 20): Status {
+        var st = Root.status()
+        repeat(seconds) {
+            if (st.state == RootState.Running && runCatching { api.obj("/api/v1/runtime") }.isSuccess) return st
+            Thread.sleep(1000)
+            st = Root.status()
+        }
+        return st
+    }
+
+    private fun apiFor(status: Status) = Api().apply {
+        base = status.settings.apiAddress
+        secret = status.settings["SECRET"]
+    }
+
+    /**
+     * Makes the engine run the config.dae on disk ([ConfigApply]): hot import through the API when honk runs,
+     * else (or when only a restart can apply it) a restart, where honk.sh re-imports the changed file.
+     * [allowRestart] false: only the hot import is tried. Returns the outcome and, for a bad config, its issues.
+     */
+    fun pushToEngine(allowRestart: Boolean = true): Result {
+        val status = Root.status()
+        if (status.state == RootState.NoRoot) return Result(false, "没有 Root 权限")
+        val api = apiFor(status)
+        var why = "引擎未运行"
+        if (status.state == RootState.Running) {
+            val r = api.importConfig()
+            when (r.next) {
+                ConfigApply.Next.Done -> {
+                    Root.markApplied()
+                    return Result(true, "已热更新，无需重启")
+                }
+                ConfigApply.Next.Invalid -> return Result(false, "配置未生效：" + r.message, r.issues)
+                ConfigApply.Next.Restart -> why = r.message
+            }
+        }
+        if (!allowRestart) return Result(false, "需要重启才能生效（$why）")
+        Root.control("restart")
+        val after = waitForApi(apiFor(Root.status()))
+        if (after.state != RootState.Running) {
+            val tail = Root.log(15).lines().takeLast(6).joinToString("\n")
+            return Result(false, "已写入，但 honk 没能启动（可用「恢复备份」）\n$tail")
+        }
+        if (!after.configPending) return Result(true, "已更新并重启")
+        Root.reseedError()?.let { return Result(false, "新配置没能加载，仍在用旧配置：$it") }
+        // An older module (no re-import on start): the engine is up again, try the API once more.
+        val r = apiFor(after).importConfig()
+        if (r.next == ConfigApply.Next.Done) {
+            Root.markApplied()
+            return Result(true, "已更新并重启")
+        }
+        if (r.next == ConfigApply.Next.Invalid) return Result(false, "配置未生效：" + r.message, r.issues)
+        return Result(false, "配置已写入，但当前模块重启后不会重新导入；请先「更新模块」并重启手机（$why）")
+    }
+
     /**
      * [source] is the user's file. Generates the runnable config.dae from it ([ConfigOverride]), validates that
-     * (API when the engine answers, else [basicConfigCheck]), backs up and writes both files, then restarts honk.
-     * An unchanged source is left alone unless [force].
+     * (API when the engine answers, else [basicConfigCheck]), backs up and writes both files, then makes the
+     * engine run it ([pushToEngine]). An unchanged source is left alone unless [force] (or the engine does not run
+     * it yet).
      */
     fun applyConfig(source: String, force: Boolean = true): Result {
         val status = Root.status()
@@ -317,11 +429,9 @@ object ConfigPull {
         val src = (source.removePrefix("\uFEFF")).let { if (it.endsWith("\n")) it else it + "\n" }
         basicConfigCheck(src)?.let { return Result(false, it) }
         val o = ConfigOverride.apply(src)
-        if (!force && ConfigFile.read(ConfigFile.SOURCE) == src && ConfigFile.read() == o.text) return Result(true, "配置没有变化", override = o)
-        val api = Api().apply {
-            base = status.settings.apiAddress
-            secret = status.settings["SECRET"]
-        }
+        val unchanged = ConfigFile.read(ConfigFile.SOURCE) == src && ConfigFile.read() == o.text
+        if (!force && unchanged && !status.configPending) return Result(true, "配置没有变化", override = o)
+        val api = apiFor(status)
         var checked = "未校验（引擎未运行）"
         if (status.state == RootState.Running) {
             try {
@@ -335,17 +445,19 @@ object ConfigPull {
                 checked = "未校验（API 不可用）"
             }
         }
-        val ws = ConfigFile.write(src, ConfigFile.SOURCE)
-        if (ws.code != 0) return Result(false, "写入失败：" + ws.text.takeLast(120), override = o)
-        val w = ConfigFile.write(o.text)
-        if (w.code != 0) return Result(false, "写入失败：" + w.text.takeLast(120), override = o)
-        Root.control("restart")
-        val after = Root.status()
-        if (after.state != RootState.Running) {
-            val tail = Root.log(15).lines().takeLast(6).joinToString("\n")
-            return Result(false, "已写入，但 honk 没能启动（可用「恢复备份」）\n$tail", override = o)
+        if (!unchanged) {
+            val ws = ConfigFile.write(src, ConfigFile.SOURCE)
+            if (ws.code != 0) return Result(false, "写入失败：" + ws.text.takeLast(120), override = o)
+            val w = ConfigFile.write(o.text)
+            if (w.code != 0) return Result(false, "写入失败：" + w.text.takeLast(120), override = o)
         }
-        return Result(true, "已更新并重启 · $checked", override = o)
+        val r = pushToEngine()
+        if (!r.ok && r.issues.isNotEmpty()) {
+            // The engine refused the file itself: put the previous files back so disk matches what runs.
+            if (!unchanged) Root.sh("cd '${Root.DIR}' && [ -f config.source.dae.bak ] && cp -p config.source.dae.bak config.source.dae; [ -f config.dae.bak ] && cp -p config.dae.bak config.dae; true")
+            return Result(false, r.message, mapIssues(ValidationResult(false, r.issues), o).issues, o)
+        }
+        return Result(r.ok, if (r.ok) r.message + " · " + checked else r.message, override = o)
     }
 
     /** Downloads the config URL and applies it; records the outcome in [store]. */

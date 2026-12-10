@@ -7,6 +7,7 @@
 //!   * honk's native API is served over HTTP on 127.0.0.1 so the doona web UI can drive it.
 //! Routing (ip rule / ip route) is done by the module's shell script, not here.
 
+mod reseed;
 mod tun;
 mod uid;
 
@@ -33,6 +34,10 @@ struct Args {
     secret: Option<String>,
     dns: Vec<SocketAddr>,
     threads: usize,
+    /// sha256 of config.dae when it differs from the last applied one (honk.sh): import it again.
+    reseed: Option<String>,
+    /// Where the sha of the config the engine runs is recorded after a reseed.
+    applied: Option<PathBuf>,
 }
 
 fn parse_args() -> Result<Args> {
@@ -46,6 +51,8 @@ fn parse_args() -> Result<Args> {
         secret: None,
         dns: vec!["223.5.5.5:53".parse()?, "1.1.1.1:53".parse()?],
         threads: 2,
+        reseed: None,
+        applied: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -75,11 +82,13 @@ fn parse_args() -> Result<Args> {
                     .collect::<Result<_, _>>()?
             }
             "--threads" => a.threads = val()?.parse()?,
+            "--reseed" => a.reseed = Some(val()?).filter(|s| !s.is_empty()),
+            "--applied" => a.applied = Some(val()?.into()),
             "-h" | "--help" => {
                 println!(
                     "honk-tund [--config F] [--data-dir D] [--tun honk0] [--mtu 9000] \
                      [--mark 0x40020000] [--api 127.0.0.1:9090|off] [--secret S] \
-                     [--dns ip:port,...] [--threads N]"
+                     [--dns ip:port,...] [--threads N] [--reseed SHA --applied FILE]"
                 );
                 std::process::exit(0);
             }
@@ -133,16 +142,72 @@ async fn check_secret(
     Ok(next.run(req).await)
 }
 
+/// Records that the engine now runs config.dae as it was when honk.sh hashed it.
+fn mark_applied(args: &Args) {
+    let (Some(sha), Some(path)) = (&args.reseed, &args.applied) else {
+        return;
+    };
+    if let Err(e) = std::fs::write(path, format!("{sha}\n")) {
+        eprintln!("honk-tund: cannot write {}: {e}", path.display());
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::remove_file(dir.join("reseed.err"));
+    }
+    eprintln!("honk-tund: running the new config.dae");
+}
+
+/// Why config.dae could not be imported, for the app (reseed.err next to the applied file).
+fn record_reseed_error(args: &Args, message: &str) {
+    if let Some(dir) = args.applied.as_ref().and_then(|p| p.parent()) {
+        let _ = std::fs::write(dir.join("reseed.err"), format!("{message}\n"));
+    }
+}
+
 fn main() -> Result<()> {
     let args = parse_args()?;
     std::fs::create_dir_all(&args.data_dir).context("creating data dir")?;
 
-    let mut opts = EmbedOptions::new(&args.data_dir, &args.config);
-    opts.worker_threads = args.threads;
-    opts.fallback_dns = args.dns.clone();
-    opts.tun_memory_budget_bytes = 64 << 20;
-    let runtime = EmbeddedRuntime::open(opts)
-        .map_err(|e| anyhow!("engine open failed: {e} ({e:?})"))?;
+    let options = || {
+        let mut opts = EmbedOptions::new(&args.data_dir, &args.config);
+        opts.worker_threads = args.threads;
+        opts.fallback_dns = args.dns.clone();
+        opts.tun_memory_budget_bytes = 64 << 20;
+        opts
+    };
+
+    // config.dae changed since the engine last took it: clear the stored revisions so this start imports it.
+    let reseed = match &args.reseed {
+        None => None,
+        Some(_) => match reseed::prepare(&args.data_dir) {
+            Ok(p) => {
+                eprintln!("honk-tund: config.dae changed since last apply; importing it");
+                Some(p)
+            }
+            Err(e) => {
+                eprintln!("honk-tund: reseed skipped, running the stored config: {e:#}");
+                record_reseed_error(&args, &format!("无法重新导入配置：{e:#}"));
+                None
+            }
+        },
+    };
+    let runtime = match EmbeddedRuntime::open(options()) {
+        Ok(r) => {
+            if reseed.is_some() {
+                mark_applied(&args);
+            }
+            r
+        }
+        Err(e) => match reseed {
+            Some(reseed::Prepared::Cleared(backup)) => {
+                eprintln!("honk-tund: new config.dae failed: {e} ({e:?}); rolling back to the previous config");
+                record_reseed_error(&args, &format!("{e}"));
+                backup.restore().context("restoring the config db")?;
+                EmbeddedRuntime::open(options())
+                    .map_err(|e| anyhow!("engine open failed: {e} ({e:?})"))?
+            }
+            _ => bail!("engine open failed: {e} ({e:?})"),
+        },
+    };
     let engine = runtime.engine();
     let handle = runtime.handle().clone();
 

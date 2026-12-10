@@ -80,6 +80,27 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
         api.base = settings.apiAddress
         api.secret = settings["SECRET"]
+        syncConfigIfPending(s)
+    }
+
+    private var syncedSha: String? = null
+
+    /**
+     * Cold case: honk runs, but config.dae is not what it took last (written while the app was closed, by an older
+     * app, or before a module update). Pushes it once per file version: hot import, else a restart that re-imports.
+     */
+    private fun syncConfigIfPending(s: Status) {
+        if (s.state != RootState.Running || !s.configPending || cfgBusy || installing) return
+        if (syncedSha == s.configSha) return
+        syncedSha = s.configSha
+        cfgBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = ConfigPull.pushToEngine()
+            val shown = ConfigPull.Result(r.ok, (if (r.ok) "配置已同步：" else "配置同步失败：") + r.message, r.issues)
+            cfgStore.record(shown)
+            syncCfg()
+            afterConfigChange(shown)
+        }
     }
 
     fun toggleTun() {

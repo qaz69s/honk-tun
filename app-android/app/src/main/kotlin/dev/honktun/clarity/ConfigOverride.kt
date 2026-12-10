@@ -12,8 +12,12 @@ package dev.honktun.clarity
  *  - a top-level datapath { } block (tc / xdp backends, router-only) removed;
  *  - `assets { route: direct }` added when there is no assets block, so subscriptions and geodata download
  *    before any proxy node exists.
+ *  - experimental.native_api / clash_api removed (an experimental { } left empty goes too): honk-tund serves the
+ *    API itself (settings.conf API= / SECRET=) and binds no native_api listener; in the engine's config database a
+ *    changed native_api block or secret is restart-only (the hot import refuses it) and clash_api is refused
+ *    outright, so neither belongs in the phone config.
  * Routing rules using pname()/mac() (refused by the phone engine) are commented out.
- * Everything else (groups, dns, routing, subscription, experimental) is left as written.
+ * Everything else (groups, dns, routing, subscription) is left as written.
  */
 object ConfigOverride {
     const val DATA_DIR = "/data/adb/honk/data"
@@ -175,6 +179,39 @@ object ConfigOverride {
         }
         for (b in datapath) for (i in b.open..b.close) drop += i
 
+        // experimental { native_api { … } clash_api { … } }: drop those sub-blocks, and experimental when nothing is left.
+        val droppedApis = LinkedHashSet<String>()
+        val droppedBlocks = ArrayList<Block>(datapath)
+        for (b in bl.filter { it.name == "experimental" && it.close > it.open }) {
+            var i = b.open + 1
+            while (i < b.close) {
+                val m = if (s.depth[i] == 1) blockStart.find(s.code[i]) else null
+                val name = m?.groupValues?.get(1)
+                if (name != "native_api" && name != "clash_api") { i++; continue }
+                var j = i
+                while (j < b.close) {
+                    val after = if (j + 1 < srcLines.size) s.depth[j + 1] else depthAfter(s.code[j], s.depth[j])
+                    if (after <= 1) break
+                    j++
+                }
+                val after = if (j + 1 < srcLines.size) s.depth[j + 1] else 0
+                if (j >= b.close || after != 1) {
+                    warnings += "experimental.$name 和外层括号写在同一行，没有自动删除，请分行写"
+                    i = j + 1
+                    continue
+                }
+                for (k in i..j) drop += k
+                droppedApis += name
+                i = j + 1
+            }
+            if (droppedApis.isNotEmpty() && (b.open + 1 until b.close).all { it in drop || s.code[it].isBlank() } &&
+                s.code[b.open].trim().matches(Regex("""experimental\s*\{""")) && s.code[b.close].trim() == "}"
+            ) {
+                for (k in b.open..b.close) drop += k
+                droppedBlocks += b
+            }
+        }
+
         // The phone engine refuses pname()/mac() rules: comment out whole one-line rules that use them.
         val procRe = Regex("""\b(pname|mac)\s*\(""")
         val found = LinkedHashSet<String>()
@@ -210,7 +247,7 @@ object ConfigOverride {
         for (i in srcLines.indices) {
             if (i in drop) {
                 // a removed top-level block takes one following blank line with it
-                skipBlank = datapath.any { it.close == i }
+                skipBlank = droppedBlocks.any { it.close == i }
                 continue
             }
             if (skipBlank && srcLines[i].isBlank()) { skipBlank = false; continue }
@@ -233,6 +270,7 @@ object ConfigOverride {
         if (global != null && (nfqFixed || !nfqSeen)) changes += "关闭 nfqueue（手机不支持）"
         if (removedKeys.isNotEmpty()) changes += "删除路由器专用设置：" + removedKeys.joinToString(", ")
         if (datapath.isNotEmpty()) changes += "删除路由器专用的 datapath 段"
+        if (droppedApis.isNotEmpty()) changes += "删除 experimental." + droppedApis.joinToString("/") + "（手机上的 API 由 honk-tund 提供，见 settings.conf）"
         if (!hasAssets) changes += "添加 assets { route: direct }，没有节点时也能下载订阅和规则"
         if (singleLineGlobal != null) warnings += "global { } 写在一行里，没有自动调整，请分行写"
 

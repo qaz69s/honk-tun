@@ -99,13 +99,3 @@ routing {
     domain(geosite:telegram) -> Telegram
     fallback: Proxy
 }
-
-experimental {
-    native_api {
-        enabled: true
-        listen: '0.0.0.0:9527'
-        secret: 'test-secret'
-        ui: 'embedded'
-        config_write: true
-    }
-}
