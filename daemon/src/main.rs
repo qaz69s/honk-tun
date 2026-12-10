@@ -263,11 +263,20 @@ fn main() -> Result<()> {
         use tokio::signal::unix::{SignalKind, signal};
         let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
         let mut int = signal(SignalKind::interrupt()).expect("SIGINT handler");
-        tokio::select! {
-            _ = term.recv() => None,
-            _ = int.recv() => None,
-            r = state.wait_for(|s| matches!(s, TunnelState::Failed { .. })) => {
-                r.ok().map(|s| format!("{:?}", *s))
+        // Embedded honk has no sampler of its own: without this tick /api/v1/runtime never reports
+        // traffic bytes or rates (the app shows "—" and 0 B/s).
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let failed = state.wait_for(|s| matches!(s, TunnelState::Failed { .. }));
+        tokio::pin!(failed);
+        loop {
+            tokio::select! {
+                _ = term.recv() => break None,
+                _ = int.recv() => break None,
+                r = &mut failed => break r.ok().map(|s| format!("{:?}", *s)),
+                _ = tick.tick() => {
+                    let _ = engine.sample_traffic_now().await;
+                }
             }
         }
     });

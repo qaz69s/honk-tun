@@ -15,7 +15,7 @@ path = "src/main.rs"
 honk-core = { git = "https://github.com/Glassyiris/honk", rev = "be5883166c6c5cab5e33eb66592855d17e2a6505", default-features = false, features = ["embedded", "rprx"] }
 honk-outbound = { git = "https://github.com/Glassyiris/honk", rev = "be5883166c6c5cab5e33eb66592855d17e2a6505" }
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros", "sync", "time"] }
 libc = "0.2"
 anyhow = "1"
 log = "0.4"
