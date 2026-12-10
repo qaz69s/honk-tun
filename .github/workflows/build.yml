@@ -96,7 +96,7 @@ jobs:
 
       - name: Unit tests (config 覆写)
         working-directory: app-android
-        run: ./gradlew --no-daemon --stacktrace :app:testReleaseUnitTest
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
       - name: Build Honk Box (release, debug-signed)
         working-directory: app-android
