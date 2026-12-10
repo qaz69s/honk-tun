@@ -109,32 +109,22 @@ fun SettingsScreen(
         SettingsCard {
             SwitchRow("开机自启", "开机自动启动", vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
             InsetDivider()
-            NavRow("日志与诊断", "出问题时看这里，可一键复制", null, onClick = openLogs)
+            NavRow("日志与诊断", "可一键复制", null, onClick = openLogs)
             InsetDivider()
             NavRow("重启 honk 服务", "会断网几秒", null, enabled = rooted && !vm.busy, danger = true, busy = vm.busy, onClick = { vm.restartService() })
         }
 
         SectionTitle("关于")
         SettingsCard {
-            NavRow("honk-tund 版本", null, vm.version ?: "—", chevron = false) {}
-            InsetDivider()
-            val installed = when {
-                vm.moduleVersion != null -> vm.moduleVersion + (vm.moduleCode?.let { " ($it)" } ?: "")
-                vm.state == RootState.NoModule -> "未安装"
-                else -> "—"
-            }
-            NavRow("模块版本", null, installed, chevron = false) {}
-            vm.pendingVersion?.let {
+            NavRow("内核版本", null, vm.version ?: "—", chevron = false) {}
+            // Module rows only when there is something to do.
+            if (vm.state == RootState.NoModule || vm.moduleOutdated) {
                 InsetDivider()
-                NavRow("待生效", "已装好，重启手机后生效", it, chevron = false) {}
+                NavRow(installLabel(vm), null, null, enabled = vm.canInstall) { vm.installModule() }
             }
-            InsetDivider()
-            NavRow("App 内置模块", "这个 App 自带的模块版本", vm.bundled?.let { "${it.version} (${it.code})" } ?: "无", chevron = false) {}
-            InsetDivider()
-            NavRow(installLabel(vm), "用内置模块重装，保留配置", if (vm.moduleOutdated) "有新版本" else null, enabled = vm.canInstall) { vm.installModule() }
-            if (vm.rebootPending) {
+            if (vm.rebootPending || vm.pendingVersion != null) {
                 InsetDivider()
-                NavRow("立即重启手机", "让新装的模块生效", null) { vm.reboot() }
+                NavRow("重启手机生效", null, null) { vm.reboot() }
             }
         }
     }
