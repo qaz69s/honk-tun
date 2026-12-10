@@ -47,6 +47,7 @@ class ConfigOverrideTest {
         assertTrue(r.changes.contains("data_dir 改为手机路径"))
         assertTrue(r.changes.any { it.startsWith("删除路由器专用设置") && "lan_interface" in it && "wan_interface" in it && "tproxy_port" in it && "auto_config_kernel_parameter" in it })
         assertTrue(r.changes.any { it.startsWith("添加 assets") })
+        assertTrue(r.text.contains("    nfqueue_enable: false\n"))
         // tabs and the rest of the text survive byte for byte
         assertTrue(r.text.contains("\t  final: direct\n"))
         assertTrue(r.text.contains("    data_dir: '/data/adb/honk/data'\n"))
@@ -74,10 +75,10 @@ class ConfigOverrideTest {
     fun missingGlobalAndAssetsAreAdded() {
         val r = ConfigOverride.apply("routing {\n  fallback: direct\n}\n")
         val n = norm(r.text)
-        assertEquals(listOf("global{", "data_dir:'/data/adb/honk/data'", "}", "assets{", "route:direct", "}", "routing{", "fallback:direct", "}"), n)
+        assertEquals(listOf("global{", "data_dir:'/data/adb/honk/data'", "nfqueue_enable:false", "}", "assets{", "route:direct", "}", "routing{", "fallback:direct", "}"), n)
         assertNull(r.sourceLine(1))
-        assertEquals(1, r.sourceLine(9))
-        assertEquals(2, r.sourceLine(10))
+        assertEquals(1, r.sourceLine(10))
+        assertEquals(2, r.sourceLine(11))
     }
 
     @Test
@@ -87,35 +88,37 @@ class ConfigOverrideTest {
         val lines = r.text.lines()
         assertEquals("global {", lines[0])
         assertEquals("\tdata_dir: '/data/adb/honk/data'", lines[1])
-        assertEquals("\tlog_level: info", lines[2])
-        assertEquals("}", lines[3])
+        assertEquals("\tnfqueue_enable: false", lines[2])
+        assertEquals("\tlog_level: info", lines[3])
+        assertEquals("}", lines[4])
         assertFalse(r.text.contains("lan_interface"))
         assertNull(r.sourceLine(2))
-        assertEquals(2, r.sourceLine(3))
-        assertEquals(4, r.sourceLine(4))
-        assertEquals(8, r.sourceLine(8))
-        assertEquals(9, r.sourceLine(9))
+        assertNull(r.sourceLine(3))
+        assertEquals(2, r.sourceLine(4))
+        assertEquals(4, r.sourceLine(5))
+        assertEquals(8, r.sourceLine(9))
+        assertEquals(9, r.sourceLine(10))
     }
 
     @Test
     fun keyLineSharingTheClosingBraceKeepsTheBrace() {
         val r = ConfigOverride.apply("global {\n  data_dir: \"/etc/dae\" }\nassets { route: direct }\n")
-        assertEquals("global {\n  data_dir: '/data/adb/honk/data' }\nassets { route: direct }\n", r.text)
+        assertEquals("global {\n  nfqueue_enable: false\n  data_dir: '/data/adb/honk/data' }\nassets { route: direct }\n", r.text)
         val r2 = ConfigOverride.apply("global {\n  log_level: info\n  wan_interface: auto }\nassets { route: direct }\n")
-        assertEquals("global {\n  data_dir: '/data/adb/honk/data'\n  log_level: info\n  }\nassets { route: direct }\n", r2.text)
+        assertEquals("global {\n  data_dir: '/data/adb/honk/data'\n  nfqueue_enable: false\n  log_level: info\n  }\nassets { route: direct }\n", r2.text)
     }
 
     @Test
     fun datapathBlockRemovedNestedBracesAndQuotesRespected() {
         val src = "global {\n  data_dir: '/data/adb/honk/data'\n  tcp_check_url: 'http://x/{a}#b'\n}\n\ndatapath {\n  backend: tc\n  tun {\n    queues: 2\n  }\n}\n\nassets {\n  route: direct\n}\n"
         val r = ConfigOverride.apply(src)
-        assertEquals("global {\n  data_dir: '/data/adb/honk/data'\n  tcp_check_url: 'http://x/{a}#b'\n}\n\nassets {\n  route: direct\n}\n", r.text)
-        assertEquals(listOf("删除路由器专用的 datapath 段"), r.changes)
+        assertEquals("global {\n  nfqueue_enable: false\n  data_dir: '/data/adb/honk/data'\n  tcp_check_url: 'http://x/{a}#b'\n}\n\nassets {\n  route: direct\n}\n", r.text)
+        assertEquals(listOf("关闭 nfqueue（手机不支持）", "删除路由器专用的 datapath 段"), r.changes)
     }
 
     @Test
     fun keysInsideNestedBlocksAndCommentsAreNotTouched() {
-        val src = "global {\n  data_dir: '/data/adb/honk/data'\n  # tproxy_port: 1\n}\nassets { route: direct }\nexperimental {\n  native_api {\n    listen: '0.0.0.0:9527'\n  }\n}\n"
+        val src = "global {\n  data_dir: '/data/adb/honk/data'\n  nfqueue_enable: false\n  # tproxy_port: 1\n}\nassets { route: direct }\nexperimental {\n  native_api {\n    listen: '0.0.0.0:9527'\n  }\n}\n"
         val r = ConfigOverride.apply(src)
         assertEquals(src, r.text)
     }
@@ -123,6 +126,6 @@ class ConfigOverrideTest {
     @Test
     fun crlfAndBom() {
         val r = ConfigOverride.apply("\uFEFFglobal {\r\n  data_dir: /x\r\n}\r\nassets {\r\n route: direct\r\n}\r\n")
-        assertEquals("global {\n  data_dir: '/data/adb/honk/data'\n}\nassets {\n route: direct\n}\n", r.text)
+        assertEquals("global {\n  nfqueue_enable: false\n  data_dir: '/data/adb/honk/data'\n}\nassets {\n route: direct\n}\n", r.text)
     }
 }

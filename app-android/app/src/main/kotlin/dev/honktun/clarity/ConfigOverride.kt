@@ -6,6 +6,7 @@ package dev.honktun.clarity
  *
  * The source text is kept as-is apart from these edits, line by line, so every output line can be traced back to
  * its source line (for validation messages in the editor):
+ *  - global.nfqueue_enable forced to false (honk defaults it to true; the phone engine refuses it);
  *  - global.data_dir forced to [DATA_DIR] (replaced in place, or inserted; a missing global { } is created);
  *  - router-only global keys ([ROUTER_KEYS]: tproxy / eBPF / LAN-WAN capture) removed;
  *  - a top-level datapath { } block (tc / xdp backends, router-only) removed;
@@ -26,7 +27,6 @@ object ConfigOverride {
         "auto_config_kernel_parameter",
         "so_mark_from_dae",
         "enable_local_tcp_fast_redirect",
-        "nfqueue_enable",
     )
 
     class Result(
@@ -131,6 +131,8 @@ object ConfigOverride {
         val removedKeys = LinkedHashSet<String>()
         var dataDirFixed = false
         var dataDirSeen = false
+        var nfqFixed = false
+        var nfqSeen = false
         var keyIndent: String? = null
 
         if (global != null) {
@@ -148,6 +150,16 @@ object ConfigOverride {
                     key in ROUTER_KEYS -> {
                         removedKeys += key
                         if (rest.isEmpty()) drop += i else replace[i] = indent + rest
+                    }
+                    key == "nfqueue_enable" -> {
+                        // honk defaults this to true, and the phone engine refuses it: force false
+                        nfqSeen = true
+                        val valueEnd = if (brace >= 0) brace else code.length
+                        val value = unquote(srcLines[i].substring(m.range.last + 1, valueEnd).substringBefore('#'))
+                        if (value != "false") {
+                            replace[i] = "${indent}nfqueue_enable: false" + (if (rest.isNotEmpty()) " $rest" else "")
+                            nfqFixed = true
+                        }
                     }
                     key == "data_dir" -> {
                         dataDirSeen = true
@@ -183,6 +195,7 @@ object ConfigOverride {
         if (global == null && singleLineGlobal == null) {
             out += Line("global {", 0)
             out += Line("    data_dir: '$DATA_DIR'", 0)
+            out += Line("    nfqueue_enable: false", 0)
             out += Line("}", 0)
             out += Line("", 0)
             changes += "补上 global { }，data_dir 设为手机路径"
@@ -206,6 +219,9 @@ object ConfigOverride {
             if (global != null && i == global.open && !dataDirSeen) {
                 out += Line((keyIndent ?: "    ") + "data_dir: '$DATA_DIR'", 0)
             }
+            if (global != null && i == global.open && !nfqSeen) {
+                out += Line((keyIndent ?: "    ") + "nfqueue_enable: false", 0)
+            }
             if (global != null && i == global.close && !hasAssets) {
                 out += Line("", 0)
                 out += Line("assets {", 0)
@@ -214,6 +230,7 @@ object ConfigOverride {
             }
         }
         if (global != null && (dataDirFixed || !dataDirSeen)) changes.add(0, "data_dir 改为手机路径")
+        if (global != null && (nfqFixed || !nfqSeen)) changes += "关闭 nfqueue（手机不支持）"
         if (removedKeys.isNotEmpty()) changes += "删除路由器专用设置：" + removedKeys.joinToString(", ")
         if (datapath.isNotEmpty()) changes += "删除路由器专用的 datapath 段"
         if (!hasAssets) changes += "添加 assets { route: direct }，没有节点时也能下载订阅和规则"

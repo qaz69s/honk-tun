@@ -1,5 +1,6 @@
 global {
     data_dir: '/data/adb/honk/data'
+    nfqueue_enable: false
     log_level: info
     dial_mode: domain
     allow_insecure: true
