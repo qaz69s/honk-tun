@@ -18,6 +18,9 @@ object Root {
     const val SETTINGS = "$DIR/settings.conf"
     const val LOG = "$DIR/run/honk.log"
 
+    /** honk engine's own log (global.log_file under data_dir); [engineLog] falls back to the newest *.log there. */
+    const val ENGINE_LOG = "$DIR/data/logs/honk.log"
+
     /** service.sh skips the boot start while this file exists. */
     const val NO_AUTOSTART = "$DIR/no_autostart"
 
@@ -125,6 +128,15 @@ object Root {
     fun setAutostart(on: Boolean): Out = sh(if (on) "rm -f $NO_AUTOSTART" else "touch $NO_AUTOSTART")
 
     fun log(lines: Int = 300): String = sh("tail -n $lines $LOG 2>&1").text
+
+    /** Last [lines] of the engine log; first line names the file read. */
+    fun engineLog(lines: Int = 300): String = sh(
+        """
+        f=$ENGINE_LOG
+        [ -f "${'$'}f" ] || f=${'$'}(ls -t $DIR/data/logs/*.log $DIR/data/*.log $DIR/data/log/*.log 2>/dev/null | head -n 1)
+        if [ -n "${'$'}f" ] && [ -f "${'$'}f" ]; then echo "== ${'$'}f"; tail -n $lines "${'$'}f"; else echo "（没有找到引擎日志：$ENGINE_LOG 不存在）"; fi
+        """.trimIndent(),
+    ).text
 }
 
 enum class RootState { Unknown, NoRoot, NoModule, Running, Stopped }
@@ -316,6 +328,9 @@ class Api {
             },
         )
     }
+
+    /** A single-hop node's share link (holds credentials: parse the endpoint, never show it). */
+    fun shareLink(nodeId: String): String = obj("/api/v1/x-honk/nodes/" + URLEncoder.encode(nodeId, "UTF-8") + "/share-link").getString("link")
 
     fun select(groupId: String, memberId: String) {
         call("PUT", "/api/v1/groups/$groupId/selection", JSONObject().put("member_id", memberId).put("network", "both").toString())

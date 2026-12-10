@@ -90,6 +90,7 @@ object Glyph {
     val Back = icon("back", "M15 18l-6-6 6-6")
     val Close = icon("close", "M18 6L6 18 M6 6l12 12")
     val Refresh = icon("refresh", "M21 12a9 9 0 1 1-3-6.7L21 8 M21 3v5h-5")
+    val Copy = icon("copy", "M9 9h11v11H9z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1")
     val Search = icon("search", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M21 21l-5-5")
 }
 

@@ -59,6 +59,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var updatingSubs by mutableStateOf(false)
 
     var log by mutableStateOf("")
+    var engineLog by mutableStateOf("")
+    var diagText by mutableStateOf("")
+    var diagBusy by mutableStateOf(false)
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
 
     private var modeTick = 0
@@ -246,7 +249,31 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun loadLog() = withContext(Dispatchers.IO) {
-        log = Root.log().ifBlank { "（日志为空）" }
+        log = DiagText.redact(Root.log()).ifBlank { "（日志为空）" }
+    }
+
+    suspend fun loadEngineLog() = withContext(Dispatchers.IO) {
+        engineLog = DiagText.redact(Root.engineLog()).ifBlank { "（日志为空）" }
+    }
+
+    /** Runs the root diagnostics; [diagText] fills in as sections finish. */
+    fun runDiag() {
+        if (diagBusy) return
+        diagBusy = true
+        diagText = "诊断中…"
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val ver = runCatching {
+                val info = pm.getPackageInfo(app.packageName, 0)
+                "${info.versionName} (${info.longVersionCode})"
+            }.getOrDefault("?")
+            diagText = try {
+                Diagnose.collect(api, settings, ver) { diagText = "$it\n诊断中…" }
+            } catch (e: Exception) {
+                diagText.removeSuffix("诊断中…") + "\n诊断中断：" + (e.message ?: e.javaClass.simpleName)
+            }
+            diagBusy = false
+        }
     }
 
     // ---- API ----

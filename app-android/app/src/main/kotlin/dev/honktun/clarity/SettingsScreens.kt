@@ -1,5 +1,7 @@
 package dev.honktun.clarity
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +109,7 @@ fun SettingsScreen(
         SettingsCard {
             SwitchRow("开机自启", "开机后自动打开代理", vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
             InsetDivider()
-            NavRow("日志", "出问题时看这里", null, onClick = openLogs)
+            NavRow("日志与诊断", "出问题时看这里，可一键复制", null, onClick = openLogs)
             InsetDivider()
             NavRow("重启 honk 服务", "会断网几秒", null, enabled = rooted && !vm.busy, danger = true, busy = vm.busy, onClick = { vm.restartService() })
         }
@@ -284,17 +288,60 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
 
 @Composable
 fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
-    Polling(3000) { vm.loadLog() }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Polling(3000) {
+        when (tab) {
+            0 -> vm.loadLog()
+            1 -> vm.loadEngineLog()
+        }
+    }
+    LaunchedEffect(tab) { if (tab == 2 && vm.diagText.isEmpty()) vm.runDiag() }
+    val text = when (tab) {
+        0 -> vm.log
+        1 -> vm.engineLog
+        else -> vm.diagText
+    }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(vm.log) { scroll.scrollTo(scroll.maxValue) }
+    val ctx = LocalContext.current
+    // logs follow the tail; the diagnostics report reads from the top
+    LaunchedEffect(tab, text) { if (tab != 2) scroll.scrollTo(scroll.maxValue) }
+    LaunchedEffect(tab) { if (tab == 2) scroll.scrollTo(0) }
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = Dim.Page)) {
         SubHeader("日志", onBack) {
-            RoundButton(Glyph.Refresh, Ink, Color.White) { scope.launch { vm.loadLog() } }
+            RoundButton(Glyph.Copy, Color.White, Ink) {
+                if (text.isNotBlank()) {
+                    ctx.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText(listOf("运行日志", "引擎日志", "诊断")[tab], text))
+                    vm.toast = "已复制"
+                }
+            }
+            SpacerW(8.dp)
+            RoundButton(Glyph.Refresh, Ink, Color.White, busy = tab == 2 && vm.diagBusy) {
+                when (tab) {
+                    0 -> scope.launch { vm.loadLog() }
+                    1 -> scope.launch { vm.loadEngineLog() }
+                    else -> vm.runDiag()
+                }
+            }
         }
+        Segmented(listOf("运行日志", "引擎日志", "诊断"), tab) { tab = it }
+        SpacerH(6.dp)
+        Text(
+            when (tab) {
+                0 -> "honk.sh 启停记录和 honk-tund 输出"
+                1 -> "honk 引擎自己的日志（data/logs/honk.log）"
+                else -> "以 Root 检查路由规则和节点连通性，密钥/链接已隐藏，可复制发给别人"
+            },
+            color = Gray,
+            fontSize = Type.Small,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        SpacerH(8.dp)
         BentoCard(Modifier.fillMaxWidth().weight(1f).padding(bottom = Dim.Page), padding = 12.dp) {
             Box(Modifier.fillMaxSize().verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
-                Text(vm.log.ifEmpty { "读取中…" }, color = Ink, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
+                Text(text.ifEmpty { "读取中…" }, color = Ink, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
             }
         }
     }
