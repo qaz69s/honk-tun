@@ -149,10 +149,25 @@ supervise() {
 
 running() { [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; }
 
+# 杀掉所有 honk-tund（包括脚本不知道的残留进程：旧版本、丢了 pid 文件的），
+# 残留的 supervisor 看到 $STOPF 后会自己退出。
+kill_all() {
+  touch "$STOPF"
+  pids=$(pidof honk-tund 2>/dev/null)
+  [ -n "$pids" ] || return 0
+  log "stopping honk-tund ($pids)"
+  kill $pids 2>/dev/null
+  i=0; while [ -n "$(pidof honk-tund 2>/dev/null)" ] && [ $i -lt 10 ]; do sleep 0.5; i=$((i + 1)); done
+  pids=$(pidof honk-tund 2>/dev/null)
+  [ -n "$pids" ] && kill -9 $pids 2>/dev/null
+  sleep 1
+}
+
 case "$1" in
   start)
     running && { echo "already running"; exit 0; }
     mkdir -p "$RUN"
+    kill_all
     : > "$LOG"
     net_down
     ( supervise ) < /dev/null > /dev/null 2>&1 &
@@ -165,6 +180,7 @@ case "$1" in
     [ -f "$RUN/daemon.pid" ] && kill "$(cat "$RUN/daemon.pid")" 2>/dev/null
     i=0; while running && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
     running && kill -9 "$(cat "$PIDF")" 2>/dev/null
+    kill_all
     net_down
     rm -f "$PIDF"
     echo "stopped"
