@@ -325,7 +325,7 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
         UrlDialog(vm.cfgUrl, { editUrl = false }) { url ->
             editUrl = false
             val changed = url != vm.cfgUrl
-            vm.setCfgUrl(url)
+            vm.changeCfgUrl(url)
             if (changed && url.isNotBlank()) vm.pullConfig(force = true)
         }
     }

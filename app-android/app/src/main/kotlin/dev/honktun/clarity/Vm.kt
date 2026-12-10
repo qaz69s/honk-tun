@@ -520,7 +520,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setCfgUrl(url: String) {
+    fun changeCfgUrl(url: String) {
         cfgStore.url = url
         if (url.isBlank()) ConfigPull.schedule(getApplication<Application>(), 0)
         else if (cfgStore.interval > 0) ConfigPull.schedule(getApplication<Application>(), cfgStore.interval)
