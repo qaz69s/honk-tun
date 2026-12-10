@@ -79,8 +79,8 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openConfig: () -> Unit) {
             BentoCard(Modifier.fillMaxWidth(), color = Orange, onClick = openConfig) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("还没有配置，点这里填配置链接", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
-                        Text("去 设置 → 配置 填链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
+                        Text("还没有配置", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
+                        Text("点这里填配置链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
                     }
                     Icon(Glyph.Chevron, null, Modifier.size(18.dp), tint = Color.White)
                 }
@@ -179,11 +179,11 @@ private fun BigNumber(parts: Pair<String, String>) {
 @Composable
 private fun PowerCard(vm: AppVm, modifier: Modifier) {
     val (top, big, small) = when (vm.state) {
-        RootState.Running -> Triple("TUN · 运行中", "已连接", if (vm.apiOk) "点按断开" else "API 未响应 · 点按断开")
-        RootState.Stopped -> Triple("TUN · 已停止", "未连接", "点按连接")
-        RootState.NoRoot -> Triple("TUN · 不可用", "无 Root", "授予 Root 后点按重试")
-        RootState.NoModule -> Triple("TUN · 不可用", "未安装", if (vm.rebootPending) "重启手机后生效" else if (vm.bundled != null) "点上方按钮安装模块" else "请先刷入模块")
-        RootState.Unknown -> Triple("TUN", "检测中", "正在请求 Root…")
+        RootState.Running -> Triple("TUN", "已连接", if (vm.apiOk) "" else "API 未响应")
+        RootState.Stopped -> Triple("TUN", "未连接", "")
+        RootState.NoRoot -> Triple("TUN", "无 Root", "授权后点按重试")
+        RootState.NoModule -> Triple("TUN", "未安装", if (vm.rebootPending) "重启手机生效" else if (vm.bundled != null) "点上方安装" else "请先刷入模块")
+        RootState.Unknown -> Triple("TUN", "检测中", "")
     }
     val active = vm.state == RootState.Running
     BentoCard(modifier, color = if (active) Orange else Ink, onClick = { vm.toggleTun() }, padding = 14.dp) {
@@ -197,7 +197,7 @@ private fun PowerCard(vm: AppVm, modifier: Modifier) {
         }
         Spacer(Modifier.weight(1f))
         Text(big, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(small, color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (small.isNotEmpty()) Text(small, color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -223,7 +223,7 @@ fun NodesScreen(vm: AppVm) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Dim.Page, end = Dim.Page, bottom = navClearance())) {
         item(key = "header") {
-            Header("$nodeCount 个节点 · ${groups.size} 个策略组 · " + (vm.lastProbe?.let { agoCn(it) + "测速" } ?: "尚未测速"), "节点") {
+            Header("$nodeCount 节点 · ${groups.size} 组" + (vm.lastProbe?.let { " · " + agoCn(it) + "测速" } ?: ""), "节点") {
                 RoundButton(Glyph.Zap, Orange, Color.White, busy = vm.probing) { vm.probeAll() }
             }
         }

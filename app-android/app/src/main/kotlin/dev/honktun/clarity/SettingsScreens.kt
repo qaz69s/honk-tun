@@ -98,18 +98,20 @@ fun SettingsScreen(
                 "whitelist" -> "白名单 · ${s.appList.size} 个"
                 else -> "全部走代理"
             }
-            NavRow("分应用代理", "选哪些应用走代理", modeText, enabled = editable, onClick = openApps)
+            NavRow("分应用代理", null, modeText, enabled = editable, onClick = openApps)
             InsetDivider()
             SwitchRow("热点共享代理", "热点设备也走代理", s["TETHER"] == "1", editable) { vm.saveSettings(mapOf("TETHER" to if (it) "1" else "0")) }
+            InsetDivider()
+            SwitchRow("局域网走代理", "内网地址也走代理", s["LAN_PROXY"] == "1", editable) { vm.saveSettings(mapOf("LAN_PROXY" to if (it) "1" else "0")) }
             InsetDivider()
             SwitchRow("IPv6", "IPv6 也走代理", s["IPV6"] == "1", editable) { vm.saveSettings(mapOf("IPV6" to if (it) "1" else "0")) }
         }
 
         SectionTitle("运行")
         SettingsCard {
-            SwitchRow("开机自启", "开机自动启动", vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
+            SwitchRow("开机自启", null, vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
             InsetDivider()
-            NavRow("日志与诊断", "可一键复制", null, onClick = openLogs)
+            NavRow("日志与诊断", null, null, onClick = openLogs)
             InsetDivider()
             NavRow("重启 honk 服务", "会断网几秒", null, enabled = rooted && !vm.busy, danger = true, busy = vm.busy, onClick = { vm.restartService() })
         }
@@ -316,18 +318,6 @@ fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
             }
         }
         Segmented(listOf("运行日志", "引擎日志", "诊断"), tab) { tab = it }
-        SpacerH(6.dp)
-        Text(
-            when (tab) {
-                0 -> "honk.sh 启停记录和 honk-tund 输出"
-                1 -> "honk 引擎自己的日志（data/logs/honk.log）"
-                else -> "检查路由和节点连通，已隐藏密钥"
-            },
-            color = Gray,
-            fontSize = Type.Small,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         SpacerH(8.dp)
         BentoCard(Modifier.fillMaxWidth().weight(1f).padding(bottom = Dim.Page), padding = 12.dp) {
             Box(Modifier.fillMaxSize().verticalScroll(scroll).horizontalScroll(rememberScrollState())) {

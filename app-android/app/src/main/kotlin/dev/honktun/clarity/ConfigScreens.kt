@@ -320,7 +320,7 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
             Segmented(listOf("关", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0), enabled = enabled && vm.cfgUrl.isNotBlank()) { vm.changeCfgInterval(hours[it]) }
         }
         InsetDivider()
-        NavRow("编辑配置", "编辑配置，保存后重启", null, enabled = enabled, onClick = openEditor)
+        NavRow("编辑配置", null, null, enabled = enabled, onClick = openEditor)
     }
     SpacerH(Dim.Gap)
 
