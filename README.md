@@ -17,6 +17,7 @@
 | `module/scripts/honk.sh` | start / stop / restart / status / log，负责 ip rule、路由表、守护进程崩溃自动重启 |
 | `module/config/` | 默认 config.dae（国内直连模板）和 settings.conf |
 | `.github/workflows/build.yml` | GitHub Actions 自动编译并打包成可刷的 zip |
+| `app-android/` | Clarity 控制面板 App（Compose），`.github/workflows/apk.yml` 编译 |
 
 ## 怎么编译
 最省事：把这个文件夹推到你自己的 GitHub 仓库，Actions 会自动跑，完成后在 Artifacts 里下载 `honk_tun-arm64.zip`。
@@ -33,6 +34,17 @@ cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
 3. `su -c /data/adb/modules/honk_tun/scripts/honk.sh restart`，或者在模块列表点「操作」
 4. 日志：`su -c /data/adb/modules/honk_tun/scripts/honk.sh log`
 5. 设置（分应用、IPv6、热点、API 端口、secret）在 `/data/adb/honk/settings.conf`
+
+## Clarity 安卓 App（可选）
+`app-android/` 是配套的 Jetpack Compose 控制面板（包名 `dev.honktun.clarity`，Android 12+）。Actions 的 `build-apk` 会编译出 `clarity-apk`（debug 签名的 release 包）。
+
+- 首页：一键启停（`su` 调 `honk.sh start/stop`）、本次流量、连接数/内存、实时速率、出站模式（规则/全局/直连）、当前出口节点
+- 节点：按策略组切换节点、一键测速（honk `/api/v1/probes`）
+- 连接：活动连接列表，可按代理/直连筛选、单条关闭
+- 设置：更新订阅、分应用代理（黑/白名单，改完自动重启）、热点共享、IPv6、开机自启（`/data/adb/honk/no_autostart`）、日志
+- 需要 Root 授权；数据来自 honk-tund 的 native API（`settings.conf` 里的 `API` / `SECRET`）
+
+> ⚠️ App 只在 CI 里编译通过，还没有在真机上跑过。
 
 ## 路由原理
 - 守护进程给自己的出站 socket 打 `fwmark 0x40020000`（低 16 位留给 netd），带这个标记的包直连

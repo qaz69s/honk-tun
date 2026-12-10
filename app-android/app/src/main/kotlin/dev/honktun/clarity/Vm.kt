@@ -1,0 +1,361 @@
+package dev.honktun.clarity
+
+import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+class AppEntry(val pkg: String, val label: String, val system: Boolean)
+
+class AppVm(app: Application) : AndroidViewModel(app) {
+    private val api = Api()
+    private val pm: PackageManager = app.packageManager
+
+    var state by mutableStateOf(RootState.Unknown)
+    var settings by mutableStateOf(Settings(""))
+    var autostart by mutableStateOf(true)
+    var moduleVersion by mutableStateOf<String?>(null)
+    var busy by mutableStateOf(false)
+    var toast by mutableStateOf<String?>(null)
+
+    var apiOk by mutableStateOf(false)
+    var traffic by mutableStateOf<Traffic?>(null)
+    val downHistory = mutableStateListOf<Long>()
+    var rss by mutableStateOf<Long?>(null)
+    var connTotal by mutableStateOf<Int?>(null)
+    var mode by mutableStateOf<String?>(null)
+    var modeSupported by mutableStateOf(true)
+    var version by mutableStateOf<String?>(null)
+
+    var groups by mutableStateOf<List<GroupInfo>>(emptyList())
+    var nodes by mutableStateOf<Map<String, NodeInfo>>(emptyMap())
+    val probes = mutableStateMapOf<String, Int>()
+    var lastProbe by mutableStateOf<Long?>(null)
+    var probing by mutableStateOf(false)
+    var catalogError by mutableStateOf<String?>(null)
+
+    var conns by mutableStateOf<List<Conn>>(emptyList())
+    var connRates by mutableStateOf<Map<String, Long>>(emptyMap())
+    private var prevBytes: Map<String, Pair<Long, Long>> = emptyMap()
+
+    var providers by mutableStateOf<List<ProviderInfo>>(emptyList())
+    var updatingSubs by mutableStateOf(false)
+
+    var log by mutableStateOf("")
+    var apps by mutableStateOf<List<AppEntry>>(emptyList())
+
+    private var modeTick = 0
+
+    val running get() = state == RootState.Running
+
+    // ---- root ----
+
+    suspend fun refreshStatus() = withContext(Dispatchers.IO) {
+        val s = Root.status()
+        state = s.state
+        if (s.state != RootState.NoRoot) {
+            if (s.settings.loaded) settings = s.settings
+            autostart = s.autostart
+            moduleVersion = s.moduleVersion
+        }
+        api.base = settings.apiAddress
+        api.secret = settings["SECRET"]
+    }
+
+    fun toggleTun() {
+        if (busy) return
+        when (state) {
+            RootState.Running, RootState.Stopped -> {}
+            else -> {
+                viewModelScope.launch { refreshStatus() }
+                return
+            }
+        }
+        busy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val wasRunning = running
+            val out = Root.control(if (wasRunning) "stop" else "start")
+            refreshStatus()
+            if (out.code != 0 && out.code != 1) toast = "执行失败：" + out.text.takeLast(120)
+            if (!wasRunning && !running) toast = "启动失败，请查看日志"
+            if (wasRunning) {
+                apiOk = false
+                traffic = null
+                downHistory.clear()
+            }
+            busy = false
+        }
+    }
+
+    /** Writes [changes] to settings.conf and restarts honk when it runs. */
+    fun saveSettings(changes: Map<String, String>, done: (() -> Unit)? = null) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshStatus()
+            if (!settings.loaded) {
+                toast = "读不到 settings.conf"
+                busy = false
+                return@launch
+            }
+            val out = Root.writeSettings(settings.with(changes))
+            if (out.code != 0) {
+                toast = "保存失败：" + out.text.takeLast(120)
+            } else if (running) {
+                toast = "已保存，正在重启…"
+                Root.control("restart")
+                toast = "已保存并重启"
+            } else {
+                toast = "已保存"
+            }
+            refreshStatus()
+            busy = false
+            if (out.code == 0) done?.let { withContext(Dispatchers.Main) { it() } }
+        }
+    }
+
+    fun setAutostartFlag(on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val out = Root.setAutostart(on)
+            if (out.code != 0) toast = "设置失败"
+            refreshStatus()
+        }
+    }
+
+    fun restartService() {
+        if (busy) return
+        busy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            Root.control("restart")
+            refreshStatus()
+            toast = if (running) "已重启" else "重启失败，请查看日志"
+            busy = false
+        }
+    }
+
+    suspend fun loadLog() = withContext(Dispatchers.IO) {
+        log = Root.log().ifBlank { "（日志为空）" }
+    }
+
+    // ---- API ----
+
+    suspend fun pollHome() = withContext(Dispatchers.IO) {
+        try {
+            val t = api.traffic()
+            traffic = t
+            apiOk = true
+            downHistory.add(t.down ?: 0)
+            while (downHistory.size > 24) downHistory.removeAt(0)
+            rss = runCatching { api.rss() }.getOrNull()
+            connTotal = runCatching { api.connCount() }.getOrNull()
+            if (modeTick++ % 5 == 0) {
+                try {
+                    mode = api.mode()
+                    modeSupported = true
+                } catch (e: HttpError) {
+                    if (e.code == 404) modeSupported = false
+                }
+                if (version == null) version = runCatching { api.version() }.getOrNull()
+                if (groups.isEmpty() || modeTick % 10 == 1) loadCatalogInner()
+            }
+        } catch (e: Exception) {
+            apiOk = false
+        }
+    }
+
+    fun setMode(m: String) {
+        val old = mode
+        mode = m
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                api.setMode(m)
+            } catch (e: Exception) {
+                mode = old
+                toast = "切换失败：" + (e.message ?: "")
+            }
+        }
+    }
+
+    suspend fun loadCatalog() = withContext(Dispatchers.IO) { loadCatalogInner() }
+
+    private fun loadCatalogInner() {
+        try {
+            nodes = api.nodes()
+            groups = api.groups()
+            apiOk = true
+            catalogError = null
+        } catch (e: Exception) {
+            catalogError = if (e is HttpError && e.code == 401) "API 鉴权失败（SECRET 不匹配）" else "无法连接 honk-tund API"
+        }
+    }
+
+    fun select(group: GroupInfo, member: Member) {
+        if (!group.canSelect) {
+            toast = "这个组不支持手动选择"
+            return
+        }
+        groups = groups.map { if (it.id == group.id) it.copy(selected = member.id) else it }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                api.select(group.id, member.id)
+            } catch (e: Exception) {
+                toast = "切换失败：" + (e.message ?: "")
+            }
+            loadCatalogInner()
+        }
+    }
+
+    fun probe(group: GroupInfo?) {
+        if (group == null || probing) return
+        probing = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                probes.putAll(api.probeGroup(group))
+                lastProbe = System.currentTimeMillis()
+                loadCatalogInner()
+            } catch (e: Exception) {
+                toast = "测速失败：" + (e.message ?: "")
+            }
+            probing = false
+        }
+    }
+
+    /** Latency shown for [m]: this session's probe, then honk's group health, then the node's own health. */
+    fun latencyOf(m: Member): Int? = probes[m.id] ?: m.latency ?: nodes[m.id]?.latency
+
+    fun memberNode(m: Member): NodeInfo? = nodes[m.id] ?: nodes.values.firstOrNull { it.name == m.name }
+
+    /** The first group's selection followed down to a node: (path of group names, leaf member, leaf node). */
+    fun currentExit(): Triple<List<String>, Member, NodeInfo?>? {
+        var g = groups.firstOrNull() ?: return null
+        val path = mutableListOf<String>()
+        val seen = HashSet<String>()
+        while (seen.add(g.id)) {
+            path += g.name
+            val m = g.members.firstOrNull { it.id == g.selected } ?: return null
+            if (m.isGroup) {
+                g = groups.firstOrNull { it.id == m.id || it.name == m.name } ?: return Triple(path, m, null)
+            } else {
+                val leaf = g.leaf?.let { nodes[it] } ?: memberNode(m)
+                return Triple(path, m, leaf)
+            }
+        }
+        return null
+    }
+
+    suspend fun pollConns() = withContext(Dispatchers.IO) {
+        try {
+            val snap = api.connections()
+            val now = System.currentTimeMillis()
+            val rates = HashMap<String, Long>()
+            val next = HashMap<String, Pair<Long, Long>>()
+            for (c in snap.list) {
+                val total = c.up + c.down
+                next[c.id] = total to now
+                prevBytes[c.id]?.let { (b, t) ->
+                    val dt = (now - t).coerceAtLeast(1)
+                    rates[c.id] = ((total - b).coerceAtLeast(0) * 1000 / dt)
+                }
+            }
+            prevBytes = next
+            connRates = rates
+            conns = snap.list
+            connTotal = snap.total
+            apiOk = true
+            if (nodes.isEmpty()) loadCatalogInner()
+        } catch (e: Exception) {
+            apiOk = false
+        }
+    }
+
+    fun closeConn(id: String) {
+        conns = conns.filterNot { it.id == id }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                api.closeConnection(id)
+            } catch (e: Exception) {
+                toast = if (e is HttpError && e.code == 409) "这个连接不能关闭" else "关闭失败"
+            }
+        }
+    }
+
+    suspend fun loadProviders() = withContext(Dispatchers.IO) {
+        runCatching { providers = api.providers() }
+        if (version == null) version = runCatching { api.version() }.getOrNull()
+    }
+
+    fun updateSubscriptions() {
+        if (updatingSubs) return
+        updatingSubs = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val subs = api.providers().filter { it.kind == "subscription" }
+                if (subs.isEmpty()) {
+                    toast = "config.dae 里没有订阅"
+                } else {
+                    val errors = subs.mapNotNull { p -> runCatching { api.refreshProvider(p.id) }.getOrElse { it.message }?.let { "${p.name}: $it" } }
+                    toast = if (errors.isEmpty()) "订阅已更新" else "部分失败：" + errors.first()
+                }
+                providers = api.providers()
+                loadCatalogInner()
+            } catch (e: Exception) {
+                toast = "更新失败：无法连接 API"
+            }
+            updatingSubs = false
+        }
+    }
+
+    // ---- installed apps ----
+
+    suspend fun loadApps() = withContext(Dispatchers.IO) {
+        if (apps.isNotEmpty()) return@withContext
+        val me = getApplication<Application>().packageName
+        apps = pm.getInstalledApplications(0)
+            .filter { it.packageName != me }
+            .map { AppEntry(it.packageName, it.loadLabel(pm).toString(), it.flags and ApplicationInfo.FLAG_SYSTEM != 0) }
+            .sortedWith(compareBy({ it.system }, { it.label.lowercase() }))
+    }
+
+    private val icons = ConcurrentHashMap<String, ImageBitmap>()
+    private val labels = ConcurrentHashMap<Long, String>()
+
+    fun icon(pkg: String): ImageBitmap? = icons[pkg] ?: runCatching {
+        val d = pm.getApplicationIcon(pkg)
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, size, size)
+        d.draw(Canvas(bmp))
+        bmp.asImageBitmap().also { icons[pkg] = it }
+    }.getOrNull()
+
+    /** The package that owns Android [uid] (any user), or null for system uids. */
+    fun pkgOf(uid: Long?): String? {
+        if (uid == null) return null
+        val appId = (uid % 100000).toInt()
+        return pm.getPackagesForUid(appId)?.firstOrNull() ?: pm.getPackagesForUid(uid.toInt())?.firstOrNull()
+    }
+
+    fun labelOf(uid: Long?, process: String?): String {
+        if (uid == null) return process ?: "未知应用"
+        labels[uid]?.let { return it }
+        val pkg = pkgOf(uid)
+        val label = pkg?.let { runCatching { pm.getApplicationInfo(it, 0).loadLabel(pm).toString() }.getOrNull() }
+            ?: process ?: if (uid % 100000 == 0L) "系统" else "uid $uid"
+        labels[uid] = label
+        return label
+    }
+}

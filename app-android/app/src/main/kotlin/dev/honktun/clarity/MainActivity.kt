@@ -1,0 +1,115 @@
+package dev.honktun.clarity
+
+import android.graphics.Color as AColor
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
+        setContent { ClarityApp() }
+    }
+}
+
+enum class Tab(val icon: ImageVector, val label: String) {
+    Home(Glyph.Home, "首页"),
+    Nodes(Glyph.Globe, "节点"),
+    Conns(Glyph.Swap, "连接"),
+    Settings(Glyph.Gear, "设置"),
+}
+
+enum class Sub { None, Logs, Apps }
+
+@Composable
+fun ClarityApp(vm: AppVm = viewModel()) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var sub by rememberSaveable { mutableStateOf(Sub.None) }
+    val ctx = LocalContext.current
+
+    LaunchedEffect(Unit) { vm.refreshStatus() }
+    LaunchedEffect(vm.toast) {
+        vm.toast?.let {
+            Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show()
+            vm.toast = null
+        }
+    }
+    BackHandler(enabled = sub != Sub.None) { sub = Sub.None }
+    BackHandler(enabled = sub == Sub.None && tab != Tab.Home) { tab = Tab.Home }
+
+    MaterialTheme(colorScheme = lightColorScheme(primary = Orange, background = Cream, surface = Color.White, onSurface = Ink)) {
+        Box(Modifier.fillMaxSize().background(Cream)) {
+            when (sub) {
+                Sub.Logs -> LogsScreen(vm) { sub = Sub.None }
+                Sub.Apps -> AppsScreen(vm) { sub = Sub.None }
+                Sub.None -> {
+                    when (tab) {
+                        Tab.Home -> HomeScreen(vm) { sub = Sub.Logs }
+                        Tab.Nodes -> NodesScreen(vm)
+                        Tab.Conns -> ConnsScreen(vm)
+                        Tab.Settings -> SettingsScreen(vm, openApps = { sub = Sub.Apps }, openLogs = { sub = Sub.Logs })
+                    }
+                    BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+                }
+            }
+        }
+    }
+}
+
+/** Black floating pill; the active tab is an orange capsule. */
+@Composable
+private fun BottomBar(current: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
+    Row(
+        modifier.navigationBarsPadding().padding(bottom = 14.dp)
+            .clip(RoundedCornerShape(40.dp)).background(Ink).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tab.entries.forEach { t ->
+            val on = t == current
+            Box(
+                Modifier.width(66.dp).height(54.dp).clip(RoundedCornerShape(27.dp))
+                    .background(if (on) Orange else Color.Transparent)
+                    .clickable { onSelect(t) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(t.icon, t.label, Modifier.size(24.dp), tint = if (on) Color.White else Color(0xFF9A958C))
+            }
+        }
+    }
+}

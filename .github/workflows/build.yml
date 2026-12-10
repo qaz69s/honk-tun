@@ -1,6 +1,9 @@
 name: build-module
 on:
   push:
+    paths-ignore:
+      - 'app-android/**'
+      - '.github/workflows/apk.yml'
   workflow_dispatch:
 
 jobs:
