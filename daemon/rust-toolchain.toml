@@ -1,0 +1,6 @@
+# Same compiler as the pinned honk revision (its root rust-toolchain.toml).
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android"]
+profile = "minimal"

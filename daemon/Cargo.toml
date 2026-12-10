@@ -1,0 +1,47 @@
+[package]
+name = "honk-tund"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Root TUN daemon for Android (Magisk/KernelSU module): runs honk's embedded engine on a kernel TUN device, no VpnService."
+
+[[bin]]
+name = "honk-tund"
+path = "src/main.rs"
+
+[dependencies]
+# Same revision and features as doona-android's doona-core, so the engine behaves identically.
+honk-core = { git = "https://github.com/Glassyiris/honk", rev = "be5883166c6c5cab5e33eb66592855d17e2a6505", default-features = false, features = ["embedded", "rprx"] }
+honk-outbound = { git = "https://github.com/Glassyiris/honk", rev = "be5883166c6c5cab5e33eb66592855d17e2a6505" }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "macros", "sync"] }
+libc = "0.2"
+anyhow = "1"
+log = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.release.package.honk-netstack]
+opt-level = 3
+[profile.release.package.honk-io]
+opt-level = 3
+[profile.release.package.honk-datapath]
+opt-level = 3
+[profile.release.package.quiche]
+opt-level = 3
+[profile.release.package.ring]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+
+# honk's REALITY hooks in its boring-sys fork (git deps don't carry honk's workspace patch).
+[patch.crates-io]
+boring-sys = { git = "https://github.com/Glassyiris/boring-sys", rev = "3beb573b65ecaa69b7eefe3c2fecd074b97facd2" }

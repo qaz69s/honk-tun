@@ -1,0 +1,50 @@
+# honk TUN 模块（Magisk / KernelSU / APatch）
+
+把 doona-android 里的 honk 引擎拿出来，用 root 直接跑在内核 TUN 上，不走 Android VpnService。
+
+- 不需要 6.12 内核（不用 eBPF），只要有 /dev/tun，arm64 + Android 12+
+- 不占 VPN 槽位、没有钥匙图标，可以和别的 VPN 共存
+- 支持分应用（黑/白名单，含应用分身）、热点共享流量、IPv6
+- 配置就是 honk/dae 语法，和 doona App 通用
+
+> ⚠️ 这是骨架代码，还没在真机上编译和测试过。honk 本身也是 early alpha。
+
+## 目录
+| 路径 | 作用 |
+|---|---|
+| `daemon/` | Rust 守护进程 honk-tund：开 TUN、跑引擎、SO_MARK 防回环、/proc/net 查应用 UID、在 127.0.0.1:9090 提供 native API |
+| `module/` | 模块本体：安装脚本、开机启动、「操作」按钮开关、路由脚本 |
+| `module/scripts/honk.sh` | start / stop / restart / status / log，负责 ip rule、路由表、守护进程崩溃自动重启 |
+| `module/config/` | 默认 config.dae（国内直连模板）和 settings.conf |
+| `.github/workflows/build.yml` | GitHub Actions 自动编译并打包成可刷的 zip |
+
+## 怎么编译
+最省事：把这个文件夹推到你自己的 GitHub 仓库，Actions 会自动跑，完成后在 Artifacts 里下载 `honk_tun-arm64.zip`。
+
+本地编译需要：Rust 1.100.0 + aarch64-linux-android target、NDK 30、cargo-ndk 4.1.2、cmake、libclang：
+```
+cd daemon
+cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
+```
+
+## 怎么用
+1. 在 Magisk / KernelSU 里刷入 zip，重启
+2. 编辑 `/data/adb/honk/config.dae`，把 `subscription` 里的链接换成你的订阅
+3. `su -c /data/adb/modules/honk_tun/scripts/honk.sh restart`，或者在模块列表点「操作」
+4. 日志：`su -c /data/adb/modules/honk_tun/scripts/honk.sh log`
+5. 设置（分应用、IPv6、热点、API 端口、secret）在 `/data/adb/honk/settings.conf`
+
+## 路由原理
+- 守护进程给自己的出站 socket 打 `fwmark 0x40020000`（低 16 位留给 netd），带这个标记的包直连
+- 其余流量：`ip rule pref 8910 lookup 2024` → `default dev honk0`
+- 局域网/保留地址、黑名单应用用 `goto 8920`（nop）跳过，交回 Android 原本的路由
+- 规则优先级 8900–8920，排在 netd（10000+）前面
+
+## 已知待办
+- 首次真机编译可能要修小的类型/API 错误（honk 的 embed API 随版本变化）
+- Web 面板：API 已开在 127.0.0.1:9090（Bearer secret 可选），还没内置 doona 网页静态文件；可以后续加 KernelSU WebUI
+- 私人 DNS（DoT）建议关掉，交给 honk 的 DNS 规则
+- 切换 Wi-Fi/移动数据时还没调用 `network_changed` 刷新兜底 DNS
+
+## 许可证
+基于 doona-android（AGPL-3.0）和 honk（GPL-3.0），本模块按 AGPL-3.0 发布；分发 zip 时请附上源码。

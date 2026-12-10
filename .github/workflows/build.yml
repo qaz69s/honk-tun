@@ -1,0 +1,53 @@
+name: build-module
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host deps (BoringSSL needs cmake + libclang)
+        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev ninja-build zip
+
+      - name: Rust toolchain (pinned to honk's)
+        run: |
+          ch=$(grep -oP '^channel\s*=\s*"\K[^"]+' daemon/rust-toolchain.toml)
+          rustup toolchain install "$ch" --profile minimal --target aarch64-linux-android
+          cargo install --locked cargo-ndk@4.1.2
+
+      - name: Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: daemon
+
+      - name: Build honk-tund (arm64)
+        working-directory: daemon
+        run: cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
+
+      - name: Geo data (MetaCubeX)
+        run: |
+          mkdir -p module/geo
+          base=https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest
+          curl -fsSL -o module/geo/geoip.dat   $base/geoip.dat
+          curl -fsSL -o module/geo/geosite.dat $base/geosite.dat
+
+      - name: Package Magisk/KernelSU zip
+        run: |
+          mkdir -p module/bin module/META-INF/com/google/android
+          cp daemon/target/aarch64-linux-android/release/honk-tund module/bin/
+          curl -fsSL -o module/META-INF/com/google/android/update-binary \
+            https://raw.githubusercontent.com/topjohnwu/Magisk/master/scripts/module_installer.sh
+          echo "#MAGISK" > module/META-INF/com/google/android/updater-script
+          cd module && zip -r9 ../honk_tun-arm64.zip . -x '*.gitkeep'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: honk_tun-arm64
+          path: honk_tun-arm64.zip

@@ -1,0 +1,217 @@
+//! honk-tund: honk's embedded engine on a root-owned kernel TUN device.
+//!
+//! Same engine and config as doona-android, but instead of Android's VpnService:
+//!   * the TUN fd comes from /dev/net/tun (tun.rs);
+//!   * outbound sockets are kept out of the tunnel with SO_MARK instead of VpnService.protect;
+//!   * connection owners come from /proc/net instead of getConnectionOwnerUid (uid.rs);
+//!   * honk's native API is served over HTTP on 127.0.0.1 so the doona web UI can drive it.
+//! Routing (ip rule / ip route) is done by the module's shell script, not here.
+
+mod tun;
+mod uid;
+
+use anyhow::{Context, Result, anyhow, bail};
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use honk_core::embed::{EmbedOptions, EmbeddedRuntime, TunnelConfig, TunnelState};
+use honk_outbound::util::SocketProtector;
+use std::io;
+use std::net::SocketAddr;
+use std::os::fd::RawFd;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+struct Args {
+    data_dir: PathBuf,
+    config: PathBuf,
+    tun: String,
+    mtu: u16,
+    mark: u32,
+    api: Option<SocketAddr>,
+    secret: Option<String>,
+    dns: Vec<SocketAddr>,
+    threads: usize,
+}
+
+fn parse_args() -> Result<Args> {
+    let mut a = Args {
+        data_dir: "/data/adb/honk/data".into(),
+        config: "/data/adb/honk/config.dae".into(),
+        tun: "honk0".into(),
+        mtu: 9000,
+        mark: 0x4002_0000,
+        api: Some("127.0.0.1:9090".parse()?),
+        secret: None,
+        dns: vec!["223.5.5.5:53".parse()?, "1.1.1.1:53".parse()?],
+        threads: 2,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(flag) = it.next() {
+        let mut val = || it.next().ok_or_else(|| anyhow!("{flag} needs a value"));
+        match flag.as_str() {
+            "--data-dir" => a.data_dir = val()?.into(),
+            "--config" => a.config = val()?.into(),
+            "--tun" => a.tun = val()?,
+            "--mtu" => a.mtu = val()?.parse()?,
+            "--mark" => {
+                let v = val()?;
+                a.mark = match v.strip_prefix("0x") {
+                    Some(h) => u32::from_str_radix(h, 16)?,
+                    None => v.parse()?,
+                }
+            }
+            "--api" => {
+                let v = val()?;
+                a.api = if v == "off" { None } else { Some(v.parse()?) }
+            }
+            "--secret" => a.secret = Some(val()?).filter(|s| !s.is_empty()),
+            "--dns" => {
+                a.dns = val()?
+                    .split(',')
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|s| s.trim().parse())
+                    .collect::<Result<_, _>>()?
+            }
+            "--threads" => a.threads = val()?.parse()?,
+            "-h" | "--help" => {
+                println!(
+                    "honk-tund [--config F] [--data-dir D] [--tun honk0] [--mtu 9000] \
+                     [--mark 0x40020000] [--api 127.0.0.1:9090|off] [--secret S] \
+                     [--dns ip:port,...] [--threads N]"
+                );
+                std::process::exit(0);
+            }
+            other => bail!("unknown flag {other}"),
+        }
+    }
+    Ok(a)
+}
+
+/// Keeps honk's own outbound sockets out of the TUN: the routing script sends every packet
+/// whose mark lacks this bit to the honk table. The mark's low 16 bits stay 0, so Android's
+/// netd routes the socket through the default network.
+struct MarkProtector(u32);
+
+impl SocketProtector for MarkProtector {
+    fn protect(&self, fd: RawFd) -> io::Result<()> {
+        let mark: libc::c_int = self.0 as libc::c_int;
+        // SAFETY: SO_MARK takes an int; fd is a live socket honk lends us for the call.
+        let rc = unsafe {
+            libc::setsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_MARK,
+                &mark as *const _ as *const libc::c_void,
+                std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+            )
+        };
+        if rc < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
+async fn check_secret(
+    State(secret): State<Arc<Option<String>>>,
+    req: Request,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    if let Some(s) = secret.as_ref() {
+        let bearer = format!("Bearer {s}");
+        let ok = req
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v == bearer);
+        if !ok {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+    }
+    Ok(next.run(req).await)
+}
+
+fn main() -> Result<()> {
+    let args = parse_args()?;
+    std::fs::create_dir_all(&args.data_dir).context("creating data dir")?;
+
+    let mut opts = EmbedOptions::new(&args.data_dir, &args.config);
+    opts.worker_threads = args.threads;
+    opts.fallback_dns = args.dns.clone();
+    opts.tun_memory_budget_bytes = 64 << 20;
+    let runtime = EmbeddedRuntime::open(opts)
+        .map_err(|e| anyhow!("engine open failed: {e} ({e:?})"))?;
+    let engine = runtime.engine();
+    let handle = runtime.handle().clone();
+
+    // honk records connections only while this guard lives (Connections page in the UI).
+    let tracking = engine.enable_connection_tracking();
+
+    // API first, so the web UI can show a config error even if the tunnel can't start.
+    if let Some(addr) = args.api {
+        let router = engine
+            .api_router()
+            .layer(middleware::from_fn_with_state(
+                Arc::new(args.secret.clone()),
+                check_secret,
+            ));
+        handle.spawn(async move {
+            match tokio::net::TcpListener::bind(addr).await {
+                Ok(l) => {
+                    eprintln!("honk-tund: API on http://{addr}");
+                    if let Err(e) = axum::serve(l, router).await {
+                        eprintln!("honk-tund: API server stopped: {e}");
+                    }
+                }
+                Err(e) => eprintln!("honk-tund: cannot bind API {addr}: {e}"),
+            }
+        });
+    }
+
+    let tun_fd = tun::open(&args.tun).with_context(|| format!("creating TUN {}", args.tun))?;
+    eprintln!("honk-tund: created {}", args.tun);
+
+    let started = handle.block_on(async {
+        engine
+            .set_uid_resolver(Some(Arc::new(uid::owner)))
+            .await;
+        engine
+            .start_tunnel(TunnelConfig {
+                tun_fd,
+                mtu: args.mtu,
+                protector: Arc::new(MarkProtector(args.mark)),
+                fallback_dns: args.dns.clone(),
+            })
+            .await
+    });
+    if let Err(e) = started {
+        bail!("tunnel start failed: {e} ({e:?})");
+    }
+    eprintln!("honk-tund: tunnel running (mark {:#x})", args.mark);
+
+    // Run until SIGTERM/SIGINT, or exit non-zero if the packet worker fails so the
+    // module's supervisor restarts us.
+    let mut state = engine.subscribe_tunnel_state();
+    let failed = handle.block_on(async {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
+        let mut int = signal(SignalKind::interrupt()).expect("SIGINT handler");
+        tokio::select! {
+            _ = term.recv() => None,
+            _ = int.recv() => None,
+            r = state.wait_for(|s| matches!(s, TunnelState::Failed { .. })) => {
+                r.ok().map(|s| format!("{:?}", *s))
+            }
+        }
+    });
+
+    let _ = handle.block_on(engine.stop_tunnel());
+    drop(tracking);
+    let _ = runtime.shutdown();
+    match failed {
+        Some(reason) => bail!("tunnel failed: {reason}"),
+        None => Ok(()),
+    }
+}
