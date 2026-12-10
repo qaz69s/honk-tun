@@ -45,6 +45,14 @@ jobs:
         run: |
           mkdir -p module/bin module/META-INF/com/google/android
           cp daemon/target/aarch64-linux-android/release/honk-tund module/bin/
+          # Ship the NDK C++ runtime when the daemon needs it (else: CANNOT LINK EXECUTABLE ... libc++_shared.so).
+          RE="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$RE" -d module/bin/honk-tund | grep NEEDED
+          for lib in $("$RE" -d module/bin/honk-tund | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'); do
+            f="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/$lib"
+            if [ -f "$f" ]; then echo "bundling $lib"; cp "$f" module/bin/; fi
+          done
+          ls -la module/bin
           curl -fsSL -o module/META-INF/com/google/android/update-binary \
             https://raw.githubusercontent.com/topjohnwu/Magisk/master/scripts/module_installer.sh
           echo "#MAGISK" > module/META-INF/com/google/android/updater-script

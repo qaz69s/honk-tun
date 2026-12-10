@@ -4,6 +4,8 @@ MODDIR=/data/adb/modules/honk_tun
 HONK_DIR=/data/adb/honk
 RUN=$HONK_DIR/run
 BIN=$MODDIR/bin/honk-tund
+# 守护进程依赖的 libc++_shared.so 随模块放在 bin/
+export LD_LIBRARY_PATH=$MODDIR/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 LOG=$RUN/honk.log
 PIDF=$RUN/supervisor.pid
 STOPF=$RUN/stop
