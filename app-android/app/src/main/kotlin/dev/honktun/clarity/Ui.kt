@@ -97,8 +97,8 @@ object Glyph {
 fun Header(overline: String?, title: String, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
-            if (overline != null) Text(overline, color = Gray, fontSize = 14.sp)
-            Text(title, color = Ink, fontSize = 34.sp, fontWeight = FontWeight.Black)
+            if (overline != null) Text(overline, color = Gray, fontSize = 13.sp)
+            Text(title, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
         }
         action?.invoke()
     }
@@ -117,7 +117,7 @@ fun BentoCard(modifier: Modifier = Modifier, color: Color = Color.White, onClick
 }
 
 @Composable
-fun Label(text: String, color: Color = Gray) = Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+fun Label(text: String, color: Color = Gray) = Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 fun RoundButton(icon: ImageVector, bg: Color, tint: Color, size: Dp = 52.dp, busy: Boolean = false, onClick: () -> Unit) {
@@ -139,7 +139,7 @@ fun Segmented(options: List<String>, selected: Int, enabled: Boolean = true, onS
                     .clickable(enabled = enabled) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
         }
     }
@@ -155,7 +155,7 @@ fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                 Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Ink else Color.White)
                     .clickable { onSelect(i) }.padding(horizontal = 18.dp, vertical = 11.dp),
             ) {
-                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
     }
@@ -310,7 +310,7 @@ fun latencyText(ms: Int?): String = when {
 }
 
 @Composable
-fun LatencyLabel(ms: Int?) = Text(latencyText(ms), color = latencyColor(ms), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+fun LatencyLabel(ms: Int?) = Text(latencyText(ms), color = latencyColor(ms), fontWeight = FontWeight.Bold, fontSize = 14.sp)
 
 // ---- formatting ----
 

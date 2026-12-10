@@ -68,10 +68,10 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
                     when (vm.state) {
                         RootState.NoModule -> "没有找到 honk_tun 模块，请先在 Magisk / KernelSU 里刷入。"
                         RootState.Unknown -> "正在请求 Root 权限…"
-                        else -> "没有 Root 权限，设置不可用。请在 Root 管理器里允许 Clarity。"
+                        else -> "没有 Root 权限，设置不可用。请在 Root 管理器里允许 Honk Box。"
                     },
                     color = Ink,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                 )
             }
             SpacerH(12.dp)
@@ -82,7 +82,7 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
         BentoCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("订阅", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("订阅", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     val last = subs.mapNotNull { it.updatedAt }.maxOrNull()
                     val err = subs.firstOrNull { it.error != null }?.error
                     Text(
@@ -93,7 +93,7 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
                             else -> "上次更新 ${agoCn(last)} · ${subs.sumOf { it.nodeCount }} 个节点"
                         },
                         color = Gray,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         maxLines = 2,
                     )
                 }
@@ -102,7 +102,7 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
                     if (vm.updatingSubs) CircularProgressIndicator(Modifier.size(18.dp), color = Orange, strokeWidth = 2.dp)
-                    else Text("更新", color = Orange, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    else Text("更新", color = Orange, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
         }
@@ -141,7 +141,7 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
                 Modifier.fillMaxWidth().clickable(enabled = rooted && !vm.busy) { vm.restartService() }.padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("重启 honk 服务", Modifier.weight(1f), color = Red, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("重启 honk 服务", Modifier.weight(1f), color = Red, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 if (vm.busy) CircularProgressIndicator(Modifier.size(18.dp), color = Red, strokeWidth = 2.dp)
                 else Icon(Glyph.Chevron, null, Modifier.size(20.dp), tint = Gray)
             }
@@ -155,12 +155,12 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
             title = { Text("DNS") },
             text = {
                 Column {
-                    Text("兜底 DNS（settings.conf → DNS）", color = Gray, fontSize = 13.sp)
-                    Text(s["DNS"].replace(",", "\n").ifEmpty { "—" }, color = Ink, fontSize = 15.sp)
+                    Text("兜底 DNS（settings.conf → DNS）", color = Gray, fontSize = 12.sp)
+                    Text(s["DNS"].replace(",", "\n").ifEmpty { "—" }, color = Ink, fontSize = 14.sp)
                     SpacerH(10.dp)
-                    Text("分流用的 DNS 规则写在 /data/adb/honk/config.dae 的 dns { } 里。", color = Gray, fontSize = 13.sp)
+                    Text("分流用的 DNS 规则写在 /data/adb/honk/config.dae 的 dns { } 里。", color = Gray, fontSize = 12.sp)
                     SpacerH(6.dp)
-                    Text("API：${s.apiAddress}", color = Gray, fontSize = 13.sp)
+                    Text("API：${s.apiAddress}", color = Gray, fontSize = 12.sp)
                 }
             },
             containerColor = Color.White,
@@ -177,8 +177,8 @@ private fun NavRow(title: String, value: String?, enabled: Boolean = true, chevr
         Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, Modifier.weight(1f), color = if (enabled) Ink else Gray, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        if (value != null) Text(value, color = Color(0xFF5E5A53), fontSize = 15.sp, maxLines = 1)
+        Text(title, Modifier.weight(1f), color = if (enabled) Ink else Gray, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (value != null) Text(value, color = Color(0xFF5E5A53), fontSize = 14.sp, maxLines = 1)
         if (chevron) Icon(Glyph.Chevron, null, Modifier.padding(start = 6.dp).size(20.dp), tint = Gray)
     }
 }
@@ -186,7 +186,7 @@ private fun NavRow(title: String, value: String?, enabled: Boolean = true, chevr
 @Composable
 private fun SwitchRow(title: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), color = if (enabled) Ink else Gray, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, Modifier.weight(1f), color = if (enabled) Ink else Gray, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         OrangeSwitch(checked, enabled, onChange)
     }
 }
@@ -195,7 +195,7 @@ private fun SwitchRow(title: String, checked: Boolean, enabled: Boolean, onChang
 private fun SubHeader(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(Glyph.Back, Color.White, Ink, 46.dp, onClick = onBack)
-        Text(title, Modifier.weight(1f).padding(start = 14.dp), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
+        Text(title, Modifier.weight(1f).padding(start = 14.dp), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
         action?.invoke()
     }
 }
@@ -228,7 +228,7 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
                         else -> "所有应用都走代理"
                     },
                     color = Gray,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                 )
                 SpacerH(12.dp)
                 Row(
@@ -238,15 +238,15 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
                     Icon(Glyph.Search, null, Modifier.size(18.dp), tint = Gray)
                     SpacerW(10.dp)
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("搜索应用或包名", color = Gray, fontSize = 15.sp)
-                        BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 15.sp), modifier = Modifier.fillMaxWidth())
+                        if (query.isEmpty()) Text("搜索应用或包名", color = Gray, fontSize = 14.sp)
+                        BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 14.sp), modifier = Modifier.fillMaxWidth())
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("显示系统应用", Modifier.weight(1f), color = Ink, fontSize = 15.sp)
+                    Text("显示系统应用", Modifier.weight(1f), color = Ink, fontSize = 14.sp)
                     OrangeSwitch(showSystem) { showSystem = it }
                 }
-                Text("已选 ${picked.size} 个", color = Gray, fontSize = 13.sp)
+                Text("已选 ${picked.size} 个", color = Gray, fontSize = 12.sp)
                 SpacerH(8.dp)
             }
             if (vm.apps.isEmpty()) item { EmptyCard("正在读取应用列表…") }
@@ -264,8 +264,8 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
                     }
                     SpacerW(12.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(a.label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(a.pkg, color = Gray, fontSize = 12.sp, maxLines = 1)
+                        Text(a.label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(a.pkg, color = Gray, fontSize = 11.sp, maxLines = 1)
                     }
                     OrangeSwitch(on, mode != "off") { if (it) picked.add(a.pkg) else picked.remove(a.pkg) }
                 }
@@ -280,7 +280,7 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             if (vm.busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-            else Text("保存并应用", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            else Text("保存并应用", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -299,7 +299,7 @@ fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
         }
         BentoCard(Modifier.fillMaxWidth().weight(1f).padding(bottom = 16.dp), padding = 14.dp) {
             Box(Modifier.fillMaxSize().verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
-                Text(vm.log.ifEmpty { "读取中…" }, color = Ink, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
+                Text(vm.log.ifEmpty { "读取中…" }, color = Ink, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
             }
         }
         Spacer(Modifier.height(0.dp))

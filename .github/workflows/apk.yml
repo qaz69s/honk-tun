@@ -23,14 +23,14 @@ jobs:
       - name: Android platform 37.1 (material3 1.5 needs it)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" > /dev/null
 
-      - name: Build Clarity (release, debug-signed)
+      - name: Build Honk Box (release, debug-signed)
         working-directory: app-android
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
       - name: Collect APK
-        run: cp app-android/app/build/outputs/apk/release/app-release.apk clarity-release.apk
+        run: cp app-android/app/build/outputs/apk/release/app-release.apk honkbox-release.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: clarity-apk
-          path: clarity-release.apk
+          name: honkbox-apk
+          path: honkbox-release.apk

@@ -70,7 +70,7 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
         )
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = Bottom)) {
-        Header(overline, "Clarity") { RoundButton(Glyph.Doc, Ink, Color.White, 60.dp, onClick = openLogs) }
+        Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, Color.White, 48.dp, onClick = openLogs) }
 
         Row(Modifier.fillMaxWidth().height(224.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PowerCard(vm, Modifier.weight(1f).fillMaxHeight())
@@ -97,10 +97,10 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
                     Label("实时速率")
                     val (v, u) = sizeParts(t?.down ?: 0)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(v, color = Ink, fontSize = 40.sp, fontWeight = FontWeight.Black)
-                        Text(" $u/s ↓", color = Gray, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+                        Text(v, color = Ink, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                        Text(" $u/s ↓", color = Gray, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
                     }
-                    Text("↑ " + rateText(t?.up ?: 0), color = Gray, fontSize = 15.sp)
+                    Text("↑ " + rateText(t?.up ?: 0), color = Gray, fontSize = 14.sp)
                 }
                 Sparkline(vm.downHistory.toList(), Modifier.width(150.dp).height(68.dp))
             }
@@ -122,15 +122,15 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
             SpacerH(12.dp)
             val exit = vm.currentExit()
             if (exit == null || !vm.apiOk) {
-                Text(if (vm.apiOk) "还没有选中的节点" else "引擎未运行或 API 不可达", color = Gray, fontSize = 15.sp)
+                Text(if (vm.apiOk) "还没有选中的节点" else "引擎未运行或 API 不可达", color = Gray, fontSize = 14.sp)
             } else {
                 val (path, member, node) = exit
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CountryBadge(node?.name ?: member.name, 58.dp)
                     SpacerW(14.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(node?.name ?: member.name, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(path.joinToString(" › ") + (node?.let { " · " + it.protocol } ?: ""), color = Gray, fontSize = 13.sp, maxLines = 2)
+                        Text(node?.name ?: member.name, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(path.joinToString(" › ") + (node?.let { " · " + it.protocol } ?: ""), color = Gray, fontSize = 12.sp, maxLines = 2)
                     }
                     val ms = vm.latencyOf(member)
                     Text(
@@ -138,7 +138,7 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
                         Modifier.clip(RoundedCornerShape(16.dp)).background(if (ms != null && ms in 0..199) GreenSoft else Beige).padding(horizontal = 14.dp, vertical = 8.dp),
                         color = latencyColor(ms),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                     )
                 }
             }
@@ -149,7 +149,7 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
 @Composable
 private fun BigNumber(parts: Pair<String, String>, unitSize: Int = 17) {
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(parts.first, color = Ink, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(parts.first, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black, maxLines = 1)
         if (parts.second.isNotEmpty()) {
             Text(" " + parts.second.trim(), color = Gray, fontSize = unitSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
         }
@@ -167,15 +167,15 @@ private fun PowerCard(vm: AppVm, modifier: Modifier) {
     }
     val active = vm.state == RootState.Running
     BentoCard(modifier, color = if (active) Orange else Ink, onClick = { vm.toggleTun() }) {
-        Text(top, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(top, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
         SpacerH(10.dp)
         Box(Modifier.size(78.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
             if (vm.busy) CircularProgressIndicator(Modifier.size(30.dp), color = Orange, strokeWidth = 3.dp)
             else Icon(Glyph.Power, "开关", Modifier.size(36.dp), tint = if (active) Orange else Ink)
         }
         Spacer(Modifier.weight(1f))
-        Text(big, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(small, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 2)
+        Text(big, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(small, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 2)
     }
 }
 
@@ -220,8 +220,8 @@ fun NodesScreen(vm: AppVm) {
                     CountryBadge(m.name, 50.dp, group = m.isGroup)
                     SpacerW(14.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(m.name, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (m.isGroup) "策略组" else node?.protocol ?: "", color = Gray, fontSize = 14.sp, maxLines = 1)
+                        Text(m.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (m.isGroup) "策略组" else node?.protocol ?: "", color = Gray, fontSize = 13.sp, maxLines = 1)
                     }
                     LatencyLabel(vm.latencyOf(m))
                     SpacerW(14.dp)
@@ -233,7 +233,7 @@ fun NodesScreen(vm: AppVm) {
         if (group != null && !group.canSelect) {
             item {
                 SpacerH(10.dp)
-                Text("「${group.name}」是自动组（${group.policy}），由 honk 自动选择", color = Gray, fontSize = 13.sp)
+                Text("「${group.name}」是自动组（${group.policy}），由 honk 自动选择", color = Gray, fontSize = 12.sp)
             }
         }
     }
@@ -241,7 +241,7 @@ fun NodesScreen(vm: AppVm) {
 
 @Composable
 fun EmptyCard(text: String) {
-    BentoCard(Modifier.fillMaxWidth()) { Text(text, color = Gray, fontSize = 15.sp) }
+    BentoCard(Modifier.fillMaxWidth()) { Text(text, color = Gray, fontSize = 14.sp) }
 }
 
 // ======================= 连接 =======================
@@ -287,7 +287,7 @@ private fun ConnRow(vm: AppVm, c: Conn) {
         Row {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Beige), contentAlignment = Alignment.Center) {
                 if (icon != null) Image(icon, null, Modifier.size(36.dp))
-                else Text(app.take(1), color = Gray, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                else Text(app.take(1), color = Gray, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
             SpacerW(12.dp)
             Column(Modifier.weight(1f)) {
@@ -296,15 +296,15 @@ private fun ConnRow(vm: AppVm, c: Conn) {
                         if (c.port.isEmpty()) c.host else "${c.host}:${c.port}",
                         Modifier.weight(1f),
                         color = Ink,
-                        fontSize = 17.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     SpacerW(8.dp)
-                    Text(rateText(vm.connRates[c.id] ?: 0), color = Ink, fontSize = 14.sp)
+                    Text(rateText(vm.connRates[c.id] ?: 0), color = Ink, fontSize = 13.sp)
                 }
-                Text("$app · $out · ${if (c.udp) "UDP" else "TCP"}", color = Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$app · $out · ${if (c.udp) "UDP" else "TCP"}", color = Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SpacerH(6.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     c.rule?.let { Tag(shortRule(it)) }
