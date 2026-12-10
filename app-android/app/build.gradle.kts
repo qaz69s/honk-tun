@@ -16,8 +16,8 @@ android {
         applicationId = "dev.honktun.clarity"
         minSdk = 31
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
         // Pure Kotlin app; only drop the other ABIs of androidx's small native helper.
         ndk {
             abiFilters += "arm64-v8a"

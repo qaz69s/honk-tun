@@ -11,6 +11,7 @@ package dev.honktun.clarity
  *  - a top-level datapath { } block (tc / xdp backends, router-only) removed;
  *  - `assets { route: direct }` added when there is no assets block, so subscriptions and geodata download
  *    before any proxy node exists.
+ * Routing rules using pname()/mac() (refused by the phone engine) are commented out.
  * Everything else (groups, dns, routing, subscription, experimental) is left as written.
  */
 object ConfigOverride {
@@ -162,6 +163,22 @@ object ConfigOverride {
         }
         for (b in datapath) for (i in b.open..b.close) drop += i
 
+        // The phone engine refuses pname()/mac() rules: comment out whole one-line rules that use them.
+        val procRe = Regex("""\b(pname|mac)\s*\(""")
+        val found = LinkedHashSet<String>()
+        var procCommented = 0
+        var procLeft = false
+        for (b in bl.filter { it.name == "routing" }) for (i in b.open + 1 until b.close) {
+            val hits = procRe.findAll(s.code[i]).map { it.groupValues[1] }.toList()
+            if (hits.isEmpty()) continue
+            found += hits
+            if (s.depth[i] == 1 && s.code[i].contains("->") && !s.code[i].contains('{') && !s.code[i].contains('}')) {
+                val ind = srcLines[i].takeWhile { it == ' ' || it == '\t' }
+                replace[i] = ind + "# [手机不支持，已停用] " + srcLines[i].trim()
+                procCommented++
+            } else procLeft = true
+        }
+
         val out = ArrayList<Line>(srcLines.size + 8)
         if (global == null && singleLineGlobal == null) {
             out += Line("global {", 0)
@@ -202,12 +219,8 @@ object ConfigOverride {
         if (!hasAssets) changes += "添加 assets { route: direct }，没有节点时也能下载订阅和规则"
         if (singleLineGlobal != null) warnings += "global { } 写在一行里，没有自动调整，请分行写"
 
-        // Left alone on purpose, but the phone engine refuses them: say so instead of failing silently.
-        val routing = bl.filter { it.name == "routing" }
-        val procRe = Regex("""\b(pname|mac)\s*\(""")
-        val found = LinkedHashSet<String>()
-        for (b in routing) for (i in b.open..b.close) procRe.findAll(s.code[i]).forEach { found += it.groupValues[1] }
-        if (found.isNotEmpty()) warnings += "routing 里有 " + found.joinToString("、") { "$it(…)" } + " 规则，手机上不支持，校验会失败，请在配置里删掉这些行"
+        if (procCommented > 0) changes += "停用手机不支持的 " + found.joinToString("、") { "$it(…)" } + " 分流规则（" + procCommented + " 条，已注释）"
+        if (procLeft) warnings += "routing 里还有跨行的 pname/mac 规则没能自动停用，请手动删掉"
 
         val text = out.joinToString("\n") { it.text } + "\n"
         return Result(text, changes, warnings, IntArray(out.size) { out[it].src })

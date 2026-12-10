@@ -39,9 +39,11 @@ class ConfigOverrideTest {
         val (wGlobal, wRest) = split(want)
         assertEquals(wGlobal, gGlobal)
         assertEquals(wRest, gRest)
-        // pname lines are still there, with a warning
-        assertTrue(r.text.contains("pname(dnsmasq, odhcpd,panda-zig,komari-agent) -> direct(must)"))
-        assertTrue(r.warnings.any { "pname" in it })
+        // pname rules are commented out (the phone engine refuses them), no warning left
+        assertTrue(r.text.contains("# [手机不支持，已停用] pname(dnsmasq, odhcpd,panda-zig,komari-agent) -> direct(must)"))
+        assertFalse(r.text.lines().any { it.trimStart().startsWith("pname(") })
+        assertTrue(r.changes.any { "pname" in it && "2 条" in it })
+        assertTrue(r.warnings.isEmpty())
         assertTrue(r.changes.contains("data_dir 改为手机路径"))
         assertTrue(r.changes.any { it.startsWith("删除路由器专用设置") && "lan_interface" in it && "wan_interface" in it && "tproxy_port" in it && "auto_config_kernel_parameter" in it })
         assertTrue(r.changes.any { it.startsWith("添加 assets") })
