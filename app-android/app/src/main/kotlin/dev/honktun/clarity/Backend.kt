@@ -202,6 +202,11 @@ class HttpError(val code: Int, val body: String) : Exception("HTTP $code ${body.
 
 /** honk's native API (`/api/v1/...`) served by honk-tund. Blocking: call on Dispatchers.IO. */
 class Api {
+    companion object {
+        /** Selection PUTs wait for interrupted connections to close (see [select]). */
+        const val SELECT_TIMEOUT_MS = 30_000
+    }
+
     @Volatile var base = "127.0.0.1:9090"
 
     @Volatile var secret = ""
@@ -332,8 +337,24 @@ class Api {
     /** A single-hop node's share link (holds credentials: parse the endpoint, never show it). */
     fun shareLink(nodeId: String): String = obj("/api/v1/x-honk/nodes/" + URLEncoder.encode(nodeId, "UTF-8") + "/share-link").getString("link")
 
+    /**
+     * Switches a group's member. honk applies the selection at once, but with `interrupt_connections: true` it only
+     * answers after the old connections have closed, which can take well past a normal read timeout. So the PUT gets
+     * a long timeout, and if it still times out the group is read back: when it already shows [memberId] the switch
+     * worked and no error is raised.
+     */
     fun select(groupId: String, memberId: String) {
-        call("PUT", "/api/v1/groups/$groupId/selection", JSONObject().put("member_id", memberId).put("network", "both").toString())
+        val body = JSONObject().put("member_id", memberId).put("network", "both").toString()
+        try {
+            call("PUT", "/api/v1/groups/$groupId/selection", body, readTimeout = SELECT_TIMEOUT_MS)
+        } catch (e: java.net.SocketTimeoutException) {
+            repeat(5) {
+                val now = runCatching { group(groupId).selected }.getOrNull()
+                if (now == memberId) return
+                Thread.sleep(1000)
+            }
+            throw e
+        }
     }
 
     /**
