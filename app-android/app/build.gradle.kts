@@ -18,6 +18,10 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // Pure Kotlin app; only drop the other ABIs of androidx's small native helper.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {

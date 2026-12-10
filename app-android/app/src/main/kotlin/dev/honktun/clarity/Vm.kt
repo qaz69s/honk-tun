@@ -294,7 +294,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun loadProviders() = withContext(Dispatchers.IO) {
-        runCatching { providers = api.providers() }
+        runCatching { api.providers() }.onSuccess { providers = it }
         if (version == null) version = runCatching { api.version() }.getOrNull()
     }
 
