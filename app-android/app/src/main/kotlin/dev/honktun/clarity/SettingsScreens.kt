@@ -75,11 +75,11 @@ fun SettingsScreen(
                     when (vm.state) {
                         RootState.NoModule -> when {
                             vm.rebootPending -> "模块已安装，重启手机后生效。"
-                            vm.bundled != null -> "没有找到 honk_tun 模块，可以在下方「关于」里一键安装。"
-                            else -> "没有找到 honk_tun 模块，请先在 Magisk / KernelSU 里刷入。"
+                            vm.bundled != null -> "未安装模块，可在「关于」一键安装"
+                            else -> "未安装模块，请先刷入"
                         }
                         RootState.Unknown -> "正在请求 Root 权限…"
-                        else -> "没有 Root 权限，设置不可用。请在 Root 管理器里允许 Honk Box。"
+                        else -> "无 Root 权限，请在 Root 管理器授权"
                     },
                     color = Ink,
                     fontSize = Type.Body,
@@ -100,14 +100,14 @@ fun SettingsScreen(
             }
             NavRow("分应用代理", "选哪些应用走代理", modeText, enabled = editable, onClick = openApps)
             InsetDivider()
-            SwitchRow("热点共享代理", "连你热点的设备也走代理", s["TETHER"] == "1", editable) { vm.saveSettings(mapOf("TETHER" to if (it) "1" else "0")) }
+            SwitchRow("热点共享代理", "热点设备也走代理", s["TETHER"] == "1", editable) { vm.saveSettings(mapOf("TETHER" to if (it) "1" else "0")) }
             InsetDivider()
-            SwitchRow("IPv6", "IPv6 网络也走代理", s["IPV6"] == "1", editable) { vm.saveSettings(mapOf("IPV6" to if (it) "1" else "0")) }
+            SwitchRow("IPv6", "IPv6 也走代理", s["IPV6"] == "1", editable) { vm.saveSettings(mapOf("IPV6" to if (it) "1" else "0")) }
         }
 
         SectionTitle("运行")
         SettingsCard {
-            SwitchRow("开机自启", "开机后自动打开代理", vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
+            SwitchRow("开机自启", "开机自动启动", vm.autostart, rooted && !vm.busy) { vm.setAutostartFlag(it) }
             InsetDivider()
             NavRow("日志与诊断", "出问题时看这里，可一键复制", null, onClick = openLogs)
             InsetDivider()
@@ -131,7 +131,7 @@ fun SettingsScreen(
             InsetDivider()
             NavRow("App 内置模块", "这个 App 自带的模块版本", vm.bundled?.let { "${it.version} (${it.code})" } ?: "无", chevron = false) {}
             InsetDivider()
-            NavRow(installLabel(vm), "用 App 自带的模块重装，配置会保留", if (vm.moduleOutdated) "有新版本" else null, enabled = vm.canInstall) { vm.installModule() }
+            NavRow(installLabel(vm), "用内置模块重装，保留配置", if (vm.moduleOutdated) "有新版本" else null, enabled = vm.canInstall) { vm.installModule() }
             if (vm.rebootPending) {
                 InsetDivider()
                 NavRow("立即重启手机", "让新装的模块生效", null) { vm.reboot() }
@@ -226,8 +226,8 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
                 SpacerH(8.dp)
                 Text(
                     when (mode) {
-                        "blacklist" -> "选中的应用不走代理，其余全部走代理"
-                        "whitelist" -> "只有选中的应用走代理（热点共享不生效）"
+                        "blacklist" -> "选中的应用不走代理"
+                        "whitelist" -> "仅选中的应用走代理"
                         else -> "所有应用都走代理"
                     },
                     color = Gray,
@@ -331,7 +331,7 @@ fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
             when (tab) {
                 0 -> "honk.sh 启停记录和 honk-tund 输出"
                 1 -> "honk 引擎自己的日志（data/logs/honk.log）"
-                else -> "以 Root 检查路由规则和节点连通性，密钥/链接已隐藏，可复制发给别人"
+                else -> "检查路由和节点连通，已隐藏密钥"
             },
             color = Gray,
             fontSize = Type.Small,

@@ -216,8 +216,8 @@ fun basicConfigCheck(text: String): String? {
     val t = text.trim()
     return when {
         t.isEmpty() -> "内容为空"
-        t.startsWith("<") -> "收到的是网页（HTML），不是配置文件"
-        !t.contains('{') -> "看起来是节点订阅，不是完整的 dae 配置"
+        t.startsWith("<") -> "返回的是网页，不是配置"
+        !t.contains('{') -> "这是节点订阅，不是 dae 配置"
         t.count { it == '{' } != t.count { it == '}' } -> "大括号不配对"
         else -> null
     }
@@ -403,10 +403,10 @@ object ConfigPull {
         val after = waitForApi(apiFor(Root.status()))
         if (after.state != RootState.Running) {
             val tail = Root.log(15).lines().takeLast(6).joinToString("\n")
-            return Result(false, "已写入，但 honk 没能启动（可用「恢复备份」）\n$tail")
+            return Result(false, "honk 启动失败，可恢复备份\n$tail")
         }
         if (!after.configPending) return Result(true, "已更新并重启")
-        Root.reseedError()?.let { return Result(false, "新配置没能加载，仍在用旧配置：$it") }
+        Root.reseedError()?.let { return Result(false, "新配置加载失败，仍用旧配置：$it") }
         // An older module (no re-import on start): the engine is up again, try the API once more.
         val r = apiFor(after).importConfig()
         if (r.next == ConfigApply.Next.Done) {
@@ -414,7 +414,7 @@ object ConfigPull {
             return Result(true, "已更新并重启")
         }
         if (r.next == ConfigApply.Next.Invalid) return Result(false, "配置未生效：" + r.message, r.issues)
-        return Result(false, "配置已写入，但当前模块重启后不会重新导入；请先「更新模块」并重启手机（$why）")
+        return Result(false, "已保存，需更新模块并重启手机才生效（$why）")
     }
 
     /**

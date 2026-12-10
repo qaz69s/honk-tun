@@ -103,7 +103,7 @@ private fun UrlDialog(url0: String, onDismiss: () -> Unit, onSave: (String) -> U
         title = { Text("配置链接", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Text("填一个能下载完整配置文件的链接（不是节点订阅）。", color = Gray, fontSize = 12.sp)
+                Text("完整配置文件链接（非节点订阅）", color = Gray, fontSize = 12.sp)
                 SpacerH(10.dp)
                 Field("链接", url, "https://…", { url = it }) {
                     Text(
@@ -115,7 +115,7 @@ private fun UrlDialog(url0: String, onDismiss: () -> Unit, onSave: (String) -> U
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                if (!urlOk) Text("链接要以 http:// 或 https:// 开头", color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                if (!urlOk) Text("需以 http(s):// 开头", color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
         },
         confirmButton = { TextButton({ onSave(t) }, enabled = urlOk) { Text("保存", color = if (urlOk) Orange else Gray) } },
@@ -237,14 +237,14 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
 
     when (ask) {
         "leave" -> Confirm("放弃修改？", "配置的改动还没保存。", "放弃", { ask = null }) { onBack() }
-        "reload" -> Confirm("还原？", "丢掉这次的改动，重新读取已保存的配置。", "还原", { ask = null }) { scope.launch { reload(); issues = emptyList(); message = null } }
-        "backup" -> Confirm("恢复备份？", "换回上一次保存的配置并重启 honk。", "恢复", { ask = null }) {
+        "reload" -> Confirm("还原？", "放弃改动", "还原", { ask = null }) { scope.launch { reload(); issues = emptyList(); message = null } }
+        "backup" -> Confirm("恢复备份？", "换回上次配置并重启", "恢复", { ask = null }) {
             vm.restoreBackup { r ->
                 message = r.message to r.ok
                 scope.launch { reload() }
             }
         }
-        "save" -> Confirm("保存并重启？", "会自动覆写成手机能用的版本，校验通过后保存并重启 honk。旧配置会留一份备份。", "保存", { ask = null }) {
+        "save" -> Confirm("保存并重启？", "自动适配手机，校验后保存并重启，旧配置自动备份", "保存", { ask = null }) {
             vm.applyConfig(value.text) { r ->
                 message = (r.message + (r.override?.let { o -> overrideSummary(o.changes, o.warnings) } ?: "")) to r.ok
                 issues = r.issues
@@ -317,7 +317,7 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
             Segmented(listOf("关", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0), enabled = enabled && vm.cfgUrl.isNotBlank()) { vm.changeCfgInterval(hours[it]) }
         }
         InsetDivider()
-        NavRow("编辑配置", "直接修改配置文件，保存后自动覆写并重启", null, enabled = enabled, onClick = openEditor)
+        NavRow("编辑配置", "编辑配置，保存后重启", null, enabled = enabled, onClick = openEditor)
     }
     SpacerH(Dim.Gap)
 
@@ -330,7 +330,7 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
         }
     }
     imported?.let { text ->
-        Confirm("导入这个配置？", "共 ${text.lines().size} 行。会替换当前配置（留一份备份），自动覆写成手机能用的版本后重启 honk。", "导入", { imported = null }) {
+        Confirm("导入这个配置？", "共 ${text.lines().size} 行，替换当前配置并重启（自动备份）", "导入", { imported = null }) {
             vm.applyConfig(text)
         }
     }

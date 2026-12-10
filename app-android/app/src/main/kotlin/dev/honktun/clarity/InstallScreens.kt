@@ -60,8 +60,8 @@ fun ModuleCard(vm: AppVm) {
             val missing = vm.state == RootState.NoModule
             Text(if (missing) "没有找到 honk_tun 模块" else "模块有新版本", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
             Text(
-                if (missing) "App 内置了模块 ${b!!.version}，一键刷入，不用再去 Magisk / KernelSU 里手动选文件"
-                else "已安装 ${vm.moduleVersion ?: "?"} · 内置 ${b!!.version}，更新会保留你的配置",
+                if (missing) "内置模块 ${b!!.version}，一键刷入"
+                else "已安装 ${vm.moduleVersion ?: "?"} · 内置 ${b!!.version}，保留配置",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 12.sp,
             )
@@ -69,7 +69,7 @@ fun ModuleCard(vm: AppVm) {
             PillButton(installLabel(vm), Orange, enabled = vm.canInstall, busy = vm.installing) { vm.installModule() }
         }
         vm.state == RootState.NoModule && b == null -> BentoCard(Modifier.fillMaxWidth(), color = OrangeSoft) {
-            Text("没有找到 honk_tun 模块，请先在 Magisk / KernelSU 里刷入", color = Ink, fontSize = 13.sp)
+            Text("未安装模块，请先刷入", color = Ink, fontSize = 13.sp)
         }
     }
 }

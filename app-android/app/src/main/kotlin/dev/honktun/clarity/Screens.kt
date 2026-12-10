@@ -80,7 +80,7 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openConfig: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("还没有配置，点这里填配置链接", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
-                        Text("在 设置 → 配置 里填一个配置文件链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
+                        Text("去 设置 → 配置 填链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
                     }
                     Icon(Glyph.Chevron, null, Modifier.size(18.dp), tint = Color.White)
                 }
@@ -240,7 +240,7 @@ fun NodesScreen(vm: AppVm) {
                 if (!g.canSelect) {
                     item(key = "n:" + g.id) {
                         Text(
-                            "这个组由 honk 自动挑选节点，不能手动切换",
+                            "自动选择，不可手动切换",
                             Modifier.fillMaxWidth().background(Color.White).padding(horizontal = Dim.RowPadH, vertical = 6.dp),
                             color = Gray,
                             fontSize = Type.Small,
