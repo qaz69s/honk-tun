@@ -4,19 +4,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,24 +93,60 @@ object Glyph {
     val Search = icon("search", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M21 21l-5-5")
 }
 
+// ---- sizing tokens: every screen draws from these ----
+
+object Dim {
+    /** Horizontal page margin. */
+    val Page = 16.dp
+    val CardRadius = 20.dp
+    val CardPad = 16.dp
+
+    /** Gap between cards. */
+    val Gap = 10.dp
+
+    /** List / settings row. */
+    val RowH = 54.dp
+    val RowPadH = 16.dp
+    val IconButton = 40.dp
+    val ButtonH = 44.dp
+    val Badge = 36.dp
+
+    /** Height the floating nav pill covers at the bottom (pill + its margin + a little air). */
+    val NavClear = 96.dp
+}
+
+object Type {
+    val PageTitle = 22.sp
+    val Overline = 12.sp
+    val Section = 13.sp
+    val CardTitle = 15.sp
+    val Body = 13.sp
+    val Small = 11.sp
+    val Number = 22.sp
+}
+
+/** Bottom padding that keeps the last item clear of the floating nav and the gesture bar. */
+@Composable
+fun navClearance(): Dp = Dim.NavClear + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
 // ---- layout pieces ----
 
 @Composable
 fun Header(overline: String?, title: String, action: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            if (overline != null) Text(overline, color = Gray, fontSize = 13.sp)
-            Text(title, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
+            if (overline != null) Text(overline, color = Gray, fontSize = Type.Overline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Ink, fontSize = Type.PageTitle, fontWeight = FontWeight.Black)
         }
         action?.invoke()
     }
 }
 
 @Composable
-fun BentoCard(modifier: Modifier = Modifier, color: Color = Color.White, onClick: (() -> Unit)? = null, padding: Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
+fun BentoCard(modifier: Modifier = Modifier, color: Color = Color.White, onClick: (() -> Unit)? = null, padding: Dp = Dim.CardPad, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(Dim.CardRadius))
             .background(color)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
@@ -116,16 +154,49 @@ fun BentoCard(modifier: Modifier = Modifier, color: Color = Color.White, onClick
     )
 }
 
+/** Small gray card caption ("本次流量"). */
 @Composable
 fun Label(text: String, color: Color = Gray) = Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 
+/** Gray section title above a group of cards ("配置", "关于"). */
 @Composable
-fun RoundButton(icon: ImageVector, bg: Color, tint: Color, size: Dp = 52.dp, busy: Boolean = false, onClick: () -> Unit) {
+fun SectionTitle(text: String) = Text(
+    text,
+    Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp),
+    color = Gray,
+    fontSize = Type.Section,
+    fontWeight = FontWeight.SemiBold,
+)
+
+@Composable
+fun RoundButton(icon: ImageVector, bg: Color, tint: Color, size: Dp = Dim.IconButton, busy: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).background(bg).clickable(enabled = !busy, onClick = onClick), contentAlignment = Alignment.Center) {
-        if (busy) CircularProgressIndicator(Modifier.size(size * 0.42f), color = tint, strokeWidth = 2.dp)
-        else Icon(icon, null, Modifier.size(size * 0.42f), tint = tint)
+        if (busy) CircularProgressIndicator(Modifier.size(size * 0.45f), color = tint, strokeWidth = 2.dp)
+        else Icon(icon, null, Modifier.size(size * 0.48f), tint = tint)
     }
 }
+
+/** Full-width primary button. */
+@Composable
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, bg: Color = Orange, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier.fillMaxWidth().height(Dim.ButtonH).clip(RoundedCornerShape(Dim.ButtonH / 2))
+            .background(if (enabled) bg else Gray)
+            .clickable(enabled = enabled && !busy, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        else Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Shape of one row inside a card built from several list items: round only the outer corners. */
+fun segmentShape(first: Boolean, last: Boolean) = RoundedCornerShape(
+    topStart = if (first) Dim.CardRadius else 0.dp,
+    topEnd = if (first) Dim.CardRadius else 0.dp,
+    bottomStart = if (last) Dim.CardRadius else 0.dp,
+    bottomEnd = if (last) Dim.CardRadius else 0.dp,
+)
 
 /** Equal-width segmented control: black selected, beige others. */
 @Composable
@@ -134,28 +205,12 @@ fun Segmented(options: List<String>, selected: Int, enabled: Boolean = true, onS
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(18.dp))
+                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (on) Ink else Beige)
                     .clickable(enabled = enabled) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
-        }
-    }
-}
-
-/** Scrollable chips: black selected, white others. */
-@Composable
-fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            Box(
-                Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Ink else Color.White)
-                    .clickable { onSelect(i) }.padding(horizontal = 18.dp, vertical = 11.dp),
-            ) {
-                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
@@ -165,9 +220,10 @@ fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 fun Tag(text: String, bg: Color = Beige, fg: Color = Color(0xFF6B665E)) {
     Text(
         text,
-        Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 7.dp, vertical = 2.dp),
+        Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 5.dp, vertical = 1.dp),
         color = fg,
-        fontSize = 11.sp,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
         maxLines = 1,
     )
 }
@@ -194,11 +250,11 @@ fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
 @Composable
 fun RadioDot(on: Boolean) {
     Box(
-        Modifier.size(26.dp).clip(CircleShape)
+        Modifier.size(20.dp).clip(CircleShape)
             .then(if (on) Modifier.background(Orange) else Modifier.border(2.dp, Color(0xFFDCD5CA), CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
-        if (on) Box(Modifier.size(9.dp).clip(CircleShape).background(Color.White))
+        if (on) Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -281,7 +337,7 @@ private fun badgeColors(code: String?): Pair<Color, Color> = when (code) {
 }
 
 @Composable
-fun CountryBadge(name: String, size: Dp = 48.dp, group: Boolean = false) {
+fun CountryBadge(name: String, size: Dp = Dim.Badge, group: Boolean = false) {
     val code = if (group) null else countryOf(name)
     val (bg, fg) = badgeColors(code)
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(bg), contentAlignment = Alignment.Center) {
@@ -310,7 +366,7 @@ fun latencyText(ms: Int?): String = when {
 }
 
 @Composable
-fun LatencyLabel(ms: Int?) = Text(latencyText(ms), color = latencyColor(ms), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+fun LatencyLabel(ms: Int?) = Text(latencyText(ms), color = latencyColor(ms), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
 
 // ---- formatting ----
 

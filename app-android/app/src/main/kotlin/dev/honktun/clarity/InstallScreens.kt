@@ -1,23 +1,17 @@
 package dev.honktun.clarity
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
@@ -28,9 +22,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +58,7 @@ fun ModuleCard(vm: AppVm) {
         }
         vm.moduleOutdated -> BentoCard(Modifier.fillMaxWidth(), color = Ink) {
             val missing = vm.state == RootState.NoModule
-            Text(if (missing) "没有找到 honk_tun 模块" else "模块有新版本", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (missing) "没有找到 honk_tun 模块" else "模块有新版本", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
             Text(
                 if (missing) "App 内置了模块 ${b!!.version}，一键刷入，不用再去 Magisk / KernelSU 里手动选文件"
                 else "已安装 ${vm.moduleVersion ?: "?"} · 内置 ${b!!.version}，更新会保留你的配置",
@@ -83,16 +75,8 @@ fun ModuleCard(vm: AppVm) {
 }
 
 @Composable
-fun PillButton(text: String, bg: Color, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp)).background(if (enabled) bg else Gray)
-            .clickable(enabled = enabled && !busy, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-        else Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
-}
+fun PillButton(text: String, bg: Color, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) =
+    PrimaryButton(text, bg = bg, enabled = enabled, busy = busy, onClick = onClick)
 
 /** The install sheet (progress + output log) and the reboot dialog; lives at the app root. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,13 +89,13 @@ fun ModuleInstallHost(vm: AppVm) {
             confirmValueChange = { it != SheetValue.Hidden || !installing.value },
         )
         ModalBottomSheet(onDismissRequest = { vm.closeInstall() }, sheetState = sheet, containerColor = Cream) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Dim.Page).navigationBarsPadding().padding(bottom = 16.dp)) {
                 val title = when (vm.installOk) {
                     null -> "正在安装模块…"
                     true -> "安装完成"
                     false -> "安装失败"
                 }
-                Text(title, color = if (vm.installOk == false) Red else Ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                Text(title, color = if (vm.installOk == false) Red else Ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
                 Text("内置模块 ${vm.bundled?.version ?: "?"}", color = Gray, fontSize = 12.sp)
                 SpacerH(12.dp)
                 if (vm.installing) {

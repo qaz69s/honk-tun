@@ -28,11 +28,12 @@ object Root {
         val p = ProcessBuilder("su").redirectErrorStream(true).start()
         val buf = StringBuffer()
         val reader = Thread {
-            runCatching {
+            try {
                 p.inputStream.bufferedReader().forEachLine { line ->
                     buf.append(line).append('\n')
                     onLine?.invoke(line)
                 }
+            } catch (e: Exception) {
             }
         }
         reader.start()
@@ -293,10 +294,17 @@ class Api {
         call("PUT", "/api/v1/groups/$groupId/selection", JSONObject().put("member_id", memberId).put("network", "both").toString())
     }
 
-    /** Probes a group's direct members (HTTP over TCP, cold), 64 at a time; returns memberId -> ms, or -1 for failed. */
-    fun probeGroup(group: GroupInfo): Map<String, Int> {
+    /**
+     * Probes a group's direct members (HTTP over TCP, cold), 64 at a time; returns memberId -> ms, or -1 for failed.
+     * [only] limits the probe to those members (sent by id); null probes them all.
+     */
+    fun probeGroup(group: GroupInfo, only: List<Member>? = null): Map<String, Int> {
         val out = HashMap<String, Int>()
-        val chunks = if (group.members.size <= 64) listOf(null) else group.members.chunked(64)
+        val chunks = when {
+            only != null -> only.chunked(64)
+            group.members.size <= 64 -> listOf(null)
+            else -> group.members.chunked(64)
+        }
         for (chunk in chunks) {
             val body = JSONObject()
                 .put("target", JSONObject().put("type", "group").put("group_id", group.id))

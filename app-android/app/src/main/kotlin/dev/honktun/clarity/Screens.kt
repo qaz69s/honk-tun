@@ -13,12 +13,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,14 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-private val Bottom = 120.dp
 
 // ======================= 首页 =======================
 
@@ -70,95 +67,87 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openSubs: () -> Unit) {
             },
         )
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = Bottom)) {
-        Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, Color.White, 48.dp, onClick = openLogs) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dim.Page).padding(bottom = navClearance()),
+        verticalArrangement = Arrangement.spacedBy(Dim.Gap),
+    ) {
+        Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, Color.White, onClick = openLogs) }
 
-        if (vm.showModuleCard()) {
-            ModuleCard(vm)
-            SpacerH(12.dp)
-        }
+        if (vm.showModuleCard()) ModuleCard(vm)
 
         if (vm.subsPlaceholder) {
             BentoCard(Modifier.fillMaxWidth(), color = Orange, onClick = openSubs) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("还没有订阅，点这里添加", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("config.dae 里还是示例链接", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                        Text("还没有订阅，点这里添加", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
+                        Text("配置里还是示例链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
                     }
-                    Icon(Glyph.Chevron, null, Modifier.size(20.dp), tint = Color.White)
+                    Icon(Glyph.Chevron, null, Modifier.size(18.dp), tint = Color.White)
                 }
             }
-            SpacerH(12.dp)
         }
 
-        Row(Modifier.fillMaxWidth().height(224.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // TUN switch + two stat cards: one row, all three the same height and visual weight.
+        Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(Dim.Gap)) {
             PowerCard(vm, Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BentoCard(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dim.Gap)) {
+                BentoCard(Modifier.weight(1f).fillMaxWidth(), padding = 14.dp) {
                     Label("本次流量")
                     Spacer(Modifier.weight(1f))
                     val total = t?.let { if (it.upTotal == null && it.downTotal == null) null else (it.upTotal ?: 0) + (it.downTotal ?: 0) }
                     BigNumber(total?.let { sizeParts(it) } ?: ("—" to ""))
                 }
-                BentoCard(Modifier.weight(1f).fillMaxWidth()) {
+                BentoCard(Modifier.weight(1f).fillMaxWidth(), padding = 14.dp) {
                     Label("连接 · 内存")
                     Spacer(Modifier.weight(1f))
                     val mem = vm.rss?.let { " / " + sizeText(it) } ?: ""
-                    BigNumber((vm.connTotal?.toString() ?: "—") to mem, unitSize = 15)
+                    BigNumber((vm.connTotal?.toString() ?: "—") to mem)
                 }
             }
         }
-        SpacerH(12.dp)
 
         BentoCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Label("实时速率")
+                    SpacerH(4.dp)
                     val (v, u) = sizeParts(t?.down ?: 0)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(v, color = Ink, fontSize = 29.sp, fontWeight = FontWeight.Black)
-                        Text(" $u/s ↓", color = Gray, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+                        Text(v, color = Ink, fontSize = Type.Number, fontWeight = FontWeight.Black, maxLines = 1)
+                        Text(" $u/s ↓", color = Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                     }
-                    Text("↑ " + rateText(t?.up ?: 0), color = Gray, fontSize = 14.sp)
+                    Text("↑ " + rateText(t?.up ?: 0), color = Gray, fontSize = 12.sp)
                 }
-                Sparkline(vm.downHistory.toList(), Modifier.width(150.dp).height(68.dp))
+                Sparkline(vm.downHistory.toList(), Modifier.width(128.dp).height(48.dp))
             }
         }
-        SpacerH(12.dp)
 
         if (vm.modeSupported) {
             BentoCard(Modifier.fillMaxWidth()) {
                 Label("出站模式")
-                SpacerH(14.dp)
+                SpacerH(10.dp)
                 val modes = listOf("rule", "global", "direct")
                 Segmented(listOf("规则", "全局", "直连"), modes.indexOf(vm.mode), enabled = vm.apiOk) { vm.changeMode(modes[it]) }
             }
-            SpacerH(12.dp)
         }
 
         BentoCard(Modifier.fillMaxWidth()) {
             Label("当前出口")
-            SpacerH(12.dp)
+            SpacerH(10.dp)
             val exit = vm.currentExit()
             if (exit == null || !vm.apiOk) {
-                Text(if (vm.apiOk) "还没有选中的节点" else "引擎未运行或 API 不可达", color = Gray, fontSize = 14.sp)
+                Text(if (vm.apiOk) "还没有选中的节点" else "引擎未运行或 API 不可达", color = Gray, fontSize = Type.Body)
             } else {
                 val (path, member, node) = exit
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CountryBadge(node?.name ?: member.name, 58.dp)
-                    SpacerW(14.dp)
+                    CountryBadge(node?.name ?: member.name, 40.dp)
+                    SpacerW(12.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(node?.name ?: member.name, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(path.joinToString(" › ") + (node?.let { " · " + it.protocol } ?: ""), color = Gray, fontSize = 12.sp, maxLines = 2)
+                        Text(node?.name ?: member.name, color = Ink, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(path.joinToString(" › ") + (node?.let { " · " + it.protocol } ?: ""), color = Gray, fontSize = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val ms = vm.latencyOf(member)
-                    Text(
-                        latencyText(ms).replace("ms", " ms"),
-                        Modifier.clip(RoundedCornerShape(16.dp)).background(if (ms != null && ms in 0..199) GreenSoft else Beige).padding(horizontal = 14.dp, vertical = 8.dp),
-                        color = latencyColor(ms),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                    )
+                    SpacerW(8.dp)
+                    LatencyPill(vm.latencyOf(member))
                 }
             }
         }
@@ -166,11 +155,23 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openSubs: () -> Unit) {
 }
 
 @Composable
-private fun BigNumber(parts: Pair<String, String>, unitSize: Int = 17) {
+private fun LatencyPill(ms: Int?) {
+    Text(
+        latencyText(ms),
+        Modifier.clip(RoundedCornerShape(10.dp)).background(if (ms != null && ms in 0..199) GreenSoft else Beige).padding(horizontal = 10.dp, vertical = 5.dp),
+        color = latencyColor(ms),
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun BigNumber(parts: Pair<String, String>) {
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(parts.first, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(parts.first, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1)
         if (parts.second.isNotEmpty()) {
-            Text(" " + parts.second.trim(), color = Gray, fontSize = unitSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
+            Text(" " + parts.second.trim(), color = Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
         }
     }
 }
@@ -181,86 +182,154 @@ private fun PowerCard(vm: AppVm, modifier: Modifier) {
         RootState.Running -> Triple("TUN · 运行中", "已连接", if (vm.apiOk) "点按断开" else "API 未响应 · 点按断开")
         RootState.Stopped -> Triple("TUN · 已停止", "未连接", "点按连接")
         RootState.NoRoot -> Triple("TUN · 不可用", "无 Root", "授予 Root 后点按重试")
-        RootState.NoModule -> Triple("TUN · 不可用", "未安装", if (vm.rebootPending) "模块已安装，重启后生效" else if (vm.bundled != null) "点上方按钮一键安装模块" else "请先刷入 honk_tun 模块")
+        RootState.NoModule -> Triple("TUN · 不可用", "未安装", if (vm.rebootPending) "重启手机后生效" else if (vm.bundled != null) "点上方按钮安装模块" else "请先刷入模块")
         RootState.Unknown -> Triple("TUN", "检测中", "正在请求 Root…")
     }
     val active = vm.state == RootState.Running
-    BentoCard(modifier, color = if (active) Orange else Ink, onClick = { vm.toggleTun() }) {
-        Text(top, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    BentoCard(modifier, color = if (active) Orange else Ink, onClick = { vm.toggleTun() }, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(top, Modifier.weight(1f), color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
         SpacerH(10.dp)
-        Box(Modifier.size(78.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            if (vm.busy) CircularProgressIndicator(Modifier.size(30.dp), color = Orange, strokeWidth = 3.dp)
-            else Icon(Glyph.Power, "开关", Modifier.size(36.dp), tint = if (active) Orange else Ink)
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            if (vm.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Orange, strokeWidth = 2.dp)
+            else Icon(Glyph.Power, "开关", Modifier.size(22.dp), tint = if (active) Orange else Ink)
         }
         Spacer(Modifier.weight(1f))
-        Text(big, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(small, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 2)
+        Text(big, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(small, color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 // ======================= 节点 =======================
 
+/** Plain-language name of a honk group policy. */
+fun policyCn(policy: String): String = when (policy.lowercase()) {
+    "selector", "select" -> "手动选择"
+    "urltest", "url-test", "url_test" -> "自动选最快"
+    "fallback" -> "故障转移"
+    "loadbalance", "load_balance", "roundrobin" -> "负载均衡"
+    "score" -> "自动选最稳"
+    else -> policy
+}
+
 @Composable
 fun NodesScreen(vm: AppVm) {
     LaunchedEffect(Unit) { vm.loadCatalog() }
     Polling(5000) { vm.loadCatalog() }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val groups = vm.groups
-    val group = groups.getOrNull(tab.coerceAtMost((groups.size - 1).coerceAtLeast(0)))
     val nodeCount = vm.nodes.values.count { !it.builtin }
 
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = Bottom)) {
-        item {
-            Header("$nodeCount 个节点 · " + (vm.lastProbe?.let { agoCn(it) + "测速" } ?: "尚未测速"), "节点") {
-                RoundButton(Glyph.Zap, Orange, Color.White, 60.dp, busy = vm.probing) { vm.probe(group) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Dim.Page, end = Dim.Page, bottom = navClearance())) {
+        item(key = "header") {
+            Header("$nodeCount 个节点 · ${groups.size} 个策略组 · " + (vm.lastProbe?.let { agoCn(it) + "测速" } ?: "尚未测速"), "节点") {
+                RoundButton(Glyph.Zap, Orange, Color.White, busy = vm.probing) { vm.probeAll() }
             }
         }
         if (groups.isEmpty()) {
             item { EmptyCard(vm.catalogError ?: if (vm.apiOk) "配置里没有策略组" else "正在连接 honk-tund…") }
             return@LazyColumn
         }
-        item {
-            ChipRow(groups.map { it.name }, groups.indexOf(group)) { tab = it }
-            SpacerH(16.dp)
-        }
-        val members = group?.members.orEmpty()
-        itemsIndexed(members, key = { _, m -> group!!.id + m.id }) { i, m ->
-            val first = i == 0
-            val last = i == members.lastIndex
-            val shape = RoundedCornerShape(
-                topStart = if (first) 28.dp else 0.dp,
-                topEnd = if (first) 28.dp else 0.dp,
-                bottomStart = if (last) 28.dp else 0.dp,
-                bottomEnd = if (last) 28.dp else 0.dp,
-            )
-            val node = if (m.isGroup) null else vm.memberNode(m)
-            Column(Modifier.fillMaxWidth().clip(shape).background(Color.White).clickable { vm.select(group!!, m) }.padding(horizontal = 18.dp)) {
-                Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CountryBadge(m.name, 50.dp, group = m.isGroup)
-                    SpacerW(14.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(m.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (m.isGroup) "策略组" else node?.protocol ?: "", color = Gray, fontSize = 13.sp, maxLines = 1)
-                    }
-                    LatencyLabel(vm.latencyOf(m))
-                    SpacerW(14.dp)
-                    RadioDot(group!!.selected == m.id)
-                }
-                if (!last) Divider()
+        groups.forEachIndexed { gi, g ->
+            val expanded = open == g.id
+            item(key = "g:" + g.id) {
+                GroupRow(vm, g, expanded, Modifier.padding(top = if (gi == 0) 0.dp else Dim.Gap)) { open = if (expanded) null else g.id }
             }
-        }
-        if (group != null && !group.canSelect) {
-            item {
-                SpacerH(10.dp)
-                Text("「${group.name}」是自动组（${group.policy}），由 honk 自动选择", color = Gray, fontSize = 12.sp)
+            if (expanded) {
+                if (!g.canSelect) {
+                    item(key = "n:" + g.id) {
+                        Text(
+                            "这个组由 honk 自动挑选节点，不能手动切换",
+                            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = Dim.RowPadH, vertical = 6.dp),
+                            color = Gray,
+                            fontSize = Type.Small,
+                        )
+                    }
+                }
+                itemsIndexed(g.members, key = { _, m -> "m:" + g.id + ":" + m.id }) { i, m ->
+                    MemberRow(vm, g, m, last = i == g.members.lastIndex)
+                }
+                if (g.members.isEmpty()) {
+                    item(key = "e:" + g.id) {
+                        Text(
+                            "这个组没有成员",
+                            Modifier.fillMaxWidth().clip(segmentShape(false, true)).background(Color.White).padding(Dim.RowPadH),
+                            color = Gray,
+                            fontSize = Type.Body,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/** One policy group: name, policy, what it uses now and how fast; tap to show its members. */
+@Composable
+private fun GroupRow(vm: AppVm, g: GroupInfo, expanded: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+    val sel = g.members.firstOrNull { it.id == g.selected }
+    val leafName = g.leaf?.let { vm.nodes[it]?.name }
+    val current = when {
+        sel == null -> "未选择"
+        sel.isGroup && leafName != null && leafName != sel.name -> "${sel.name} › $leafName"
+        else -> sel.name
+    }
+    Column(modifier.fillMaxWidth().clip(segmentShape(true, !expanded)).background(Color.White)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onToggle).padding(horizontal = Dim.RowPadH, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CountryBadge(leafName ?: sel?.name ?: g.name, Dim.Badge, group = sel == null || (sel.isGroup && leafName == null))
+            SpacerW(12.dp)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.name, color = Ink, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    SpacerW(6.dp)
+                    Tag(policyCn(g.policy))
+                    SpacerW(4.dp)
+                    Text("${g.members.size}", color = Gray, fontSize = Type.Small)
+                }
+                Text(current, color = Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SpacerW(8.dp)
+            LatencyLabel(sel?.let { vm.latencyOf(it) })
+            SpacerW(6.dp)
+            Icon(Glyph.Chevron, if (expanded) "收起" else "展开", Modifier.size(18.dp).rotate(if (expanded) 90f else 0f), tint = Gray)
+        }
+        if (expanded) Box(Modifier.padding(horizontal = Dim.RowPadH)) { Divider() }
+    }
+}
+
+@Composable
+private fun MemberRow(vm: AppVm, g: GroupInfo, m: Member, last: Boolean) {
+    val node = if (m.isGroup) null else vm.memberNode(m)
+    val on = g.selected == m.id
+    Column(Modifier.fillMaxWidth().clip(segmentShape(false, last)).background(if (on) Color(0xFFFFF6F2) else Color.White)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = g.canSelect) { vm.select(g, m) }
+                .padding(start = Dim.RowPadH + 8.dp, end = Dim.RowPadH, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CountryBadge(m.name, 30.dp, group = m.isGroup)
+            SpacerW(10.dp)
+            Column(Modifier.weight(1f)) {
+                Text(m.name, color = Ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (m.isGroup) Tag("策略组") else node?.protocol?.takeIf { it.isNotBlank() }?.let { Text(it, color = Gray, fontSize = Type.Small, maxLines = 1) }
+            }
+            SpacerW(8.dp)
+            LatencyLabel(vm.latencyOf(m))
+            SpacerW(10.dp)
+            RadioDot(on)
+        }
+        if (!last) Box(Modifier.padding(start = Dim.RowPadH + 48.dp, end = Dim.RowPadH)) { Divider() }
+        else SpacerH(4.dp)
+    }
+}
+
 @Composable
 fun EmptyCard(text: String) {
-    BentoCard(Modifier.fillMaxWidth()) { Text(text, color = Gray, fontSize = 14.sp) }
+    BentoCard(Modifier.fillMaxWidth()) { Text(text, color = Gray, fontSize = Type.Body) }
 }
 
 // ======================= 连接 =======================
@@ -276,73 +345,73 @@ fun ConnsScreen(vm: AppVm) {
             else -> true
         }
     }
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = Bottom),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Dim.Page, end = Dim.Page, bottom = navClearance())) {
+        item(key = "header") {
             Header("${vm.connTotal ?: vm.conns.size} 个活动连接", "连接")
             Segmented(listOf("全部", "代理", "直连"), filter) { filter = it }
-            SpacerH(6.dp)
+            SpacerH(Dim.Gap)
         }
         if (!vm.apiOk) item { EmptyCard("引擎未运行或 API 不可达") }
         else if (list.isEmpty()) item { EmptyCard("暂无连接") }
-        items(list, key = { it.id }) { c -> ConnRow(vm, c) }
+        itemsIndexed(list, key = { _, c -> c.id }) { i, c -> ConnRow(vm, c, first = i == 0, last = i == list.lastIndex) }
     }
 }
 
+/** One connection, one row: icon · host:port over "app · rule · exit · TCP" · speed · close. */
 @Composable
-private fun ConnRow(vm: AppVm, c: Conn) {
+private fun ConnRow(vm: AppVm, c: Conn, first: Boolean, last: Boolean) {
     val pkg = remember(c.uid) { vm.pkgOf(c.uid) }
     val icon = remember(pkg) { pkg?.let { vm.icon(it) } }
     val app = remember(c.uid, c.process) { vm.labelOf(c.uid, c.process) }
+    val blocked = c.outbound == "block"
     val out = when {
-        c.direct -> "直连"
-        c.outbound == "block" -> "拦截"
+        c.direct -> null
+        blocked -> null
         else -> c.leafId?.let { vm.nodes[it]?.name } ?: c.outbound ?: "代理"
     }
-    BentoCard(Modifier.fillMaxWidth(), padding = 16.dp) {
-        Row {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Beige), contentAlignment = Alignment.Center) {
-                if (icon != null) Image(icon, null, Modifier.size(36.dp))
-                else Text(app.take(1), color = Gray, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    val sub = listOfNotNull(app, c.rule?.let { shortRule(it) }, out, if (c.udp) "UDP" else "TCP").joinToString(" · ")
+    Column(Modifier.fillMaxWidth().clip(segmentShape(first, last)).background(Color.White)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Beige), contentAlignment = Alignment.Center) {
+                if (icon != null) Image(icon, null, Modifier.size(28.dp))
+                else Text(app.take(1), color = Gray, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
-            SpacerW(12.dp)
+            SpacerW(10.dp)
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(
-                        if (c.port.isEmpty()) c.host else "${c.host}:${c.port}",
-                        Modifier.weight(1f),
-                        color = Ink,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    SpacerW(8.dp)
-                    Text(rateText(vm.connRates[c.id] ?: 0), color = Ink, fontSize = 13.sp)
-                }
-                Text("$app · $out · ${if (c.udp) "UDP" else "TCP"}", color = Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                SpacerH(6.dp)
+                Text(
+                    if (c.port.isEmpty()) c.host else "${c.host}:${c.port}",
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    c.rule?.let { Tag(shortRule(it)) }
                     if (c.direct) {
-                        SpacerW(6.dp)
                         Tag("直连", GreenSoft, Green)
+                        SpacerW(4.dp)
+                    } else if (blocked) {
+                        Tag("拦截", Color(0xFFFBE3E1), Red)
+                        SpacerW(4.dp)
                     }
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(Beige).clickable { vm.closeConn(c.id) }, contentAlignment = Alignment.Center) {
-                        Icon(Glyph.Close, "关闭连接", Modifier.size(14.dp), tint = Gray)
-                    }
+                    Text(sub, color = Gray, fontSize = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            SpacerW(6.dp)
+            Text(rateText(vm.connRates[c.id] ?: 0), color = Ink, fontSize = 12.sp, maxLines = 1)
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable { vm.closeConn(c.id) }, contentAlignment = Alignment.Center) {
+                Icon(Glyph.Close, "关闭连接", Modifier.size(14.dp), tint = Gray)
             }
         }
+        if (!last) Box(Modifier.padding(start = 56.dp, end = 14.dp)) { Divider() }
     }
 }
 
 /** `domain(geosite:youtube) -> proxy` style expressions trimmed to their first matcher. */
 private fun shortRule(expr: String): String {
     val m = Regex("\\(([^()]{1,40})\\)").find(expr)?.groupValues?.get(1)
-    return (m ?: expr).take(32)
+    return (m ?: expr).take(28)
 }

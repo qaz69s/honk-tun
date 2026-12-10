@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,10 +62,10 @@ private fun clipboardText(ctx: Context): String =
 @Composable
 private fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(16.dp))
+        modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
             .background(if (!enabled) Beige else if (primary) Orange else Beige)
             .clickable(enabled = enabled && !busy, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = if (primary) Color.White else Orange, strokeWidth = 2.dp)
@@ -145,15 +144,7 @@ private fun ResultLine(text: String, ok: Boolean) {
 
 @Composable
 private fun BottomAction(text: String, enabled: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.navigationBarsPadding().padding(20.dp).fillMaxWidth().height(52.dp)
-            .clip(RoundedCornerShape(26.dp)).background(if (enabled && !busy) Orange else Gray)
-            .clickable(enabled = enabled && !busy, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-        else Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
+    PrimaryButton(text, modifier.navigationBarsPadding().padding(Dim.Page), enabled = enabled || busy, busy = busy, onClick = onClick)
 }
 
 // ======================= 订阅管理 =======================
@@ -184,7 +175,7 @@ fun SubsScreen(vm: AppVm, onBack: () -> Unit) {
     BackHandler(enabled = dirty) { leave = true }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = 110.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dim.Page).padding(bottom = 110.dp)) {
             SubHeader("订阅管理", back)
             Text("写在 config.dae 的 subscription { } 里；保存时只改这一段，旧文件备份为 config.dae.bak，然后重启 honk。", color = Gray, fontSize = 12.sp)
             SpacerH(12.dp)
@@ -194,7 +185,7 @@ fun SubsScreen(vm: AppVm, onBack: () -> Unit) {
             items.forEachIndexed { i, e ->
                 val placeholder = "example.com" in e.url
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White)
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
                         .clickable { editing = i }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -208,7 +199,7 @@ fun SubsScreen(vm: AppVm, onBack: () -> Unit) {
                         }
                         Text(e.url, color = Gray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable { items.removeAt(i); dirty = true }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(Dim.IconButton).clip(RoundedCornerShape(20.dp)).clickable { items.removeAt(i); dirty = true }, contentAlignment = Alignment.Center) {
                         Icon(Glyph.Close, "删除", Modifier.size(18.dp), tint = Gray)
                     }
                 }
@@ -306,7 +297,7 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
     LaunchedEffect(Unit) { reload() }
     BackHandler(enabled = dirty) { ask = "leave" }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = Dim.Page)) {
         SubHeader("配置编辑器", { if (dirty) ask = "leave" else onBack() }) {
             Pill(if (wrap) "自动换行" else "不换行") { wrap = !wrap }
         }
@@ -356,7 +347,7 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
             }
         }
         SpacerH(8.dp)
-        BentoCard(Modifier.fillMaxWidth().weight(1f).padding(bottom = 16.dp), padding = 12.dp) {
+        BentoCard(Modifier.fillMaxWidth().weight(1f).padding(bottom = Dim.Page), padding = 12.dp) {
             if (original == null) {
                 Text("读取中…", color = Gray, fontSize = 13.sp)
             } else {
@@ -421,7 +412,7 @@ fun ConfigSubScreen(vm: AppVm, onBack: () -> Unit) {
     }
     val list = vm.cfgSubs
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = 40.dp).navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dim.Page).padding(bottom = 40.dp).navigationBarsPadding()) {
         SubHeader("配置订阅", onBack)
         Text("订阅一个返回完整 dae 配置的链接。拉取后会校验、把当前 config.dae 备份为 .bak，再写入并重启 honk。", color = Gray, fontSize = 12.sp)
         SpacerH(12.dp)
@@ -430,7 +421,7 @@ fun ConfigSubScreen(vm: AppVm, onBack: () -> Unit) {
         list.forEachIndexed { i, s ->
             val on = i == vm.cfgActive
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White)
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
                     .clickable { vm.setCfgSubs(list, i) }.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -311,6 +311,33 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Speed-tests every group; a member already measured through an earlier group is not probed again. */
+    fun probeAll() {
+        if (probing) return
+        val list = groups
+        if (list.isEmpty()) return
+        probing = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val done = HashSet<String>()
+            var failed: String? = null
+            for (g in list) {
+                val todo = g.members.filter { it.id !in done }
+                if (todo.isEmpty()) continue
+                try {
+                    val r = api.probeGroup(g, if (todo.size == g.members.size) null else todo)
+                    probes.putAll(r)
+                    done.addAll(todo.map { it.id })
+                } catch (e: Exception) {
+                    if (failed == null) failed = e.message ?: ""
+                }
+            }
+            if (done.isNotEmpty()) lastProbe = System.currentTimeMillis()
+            if (failed != null) toast = if (done.isEmpty()) "测速失败：$failed" else "部分策略组测速失败：$failed"
+            loadCatalogInner()
+            probing = false
+        }
+    }
+
     /** Latency shown for [m]: this session's probe, then honk's group health, then the node's own health. */
     fun latencyOf(m: Member): Int? = probes[m.id] ?: m.latency ?: nodes[m.id]?.latency
 

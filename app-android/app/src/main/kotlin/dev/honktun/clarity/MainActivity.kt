@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -54,7 +55,7 @@ enum class Tab(val icon: ImageVector, val label: String) {
     Settings(Glyph.Gear, "设置"),
 }
 
-enum class Sub { None, Logs, Apps, Subs, Editor, ConfigSub }
+enum class Sub { None, Logs, Apps, Subs, Editor, ConfigSub, Dns }
 
 @Composable
 fun ClarityApp(vm: AppVm = viewModel()) {
@@ -76,13 +77,16 @@ fun ClarityApp(vm: AppVm = viewModel()) {
     BackHandler(enabled = sub == Sub.None && tab != Tab.Home) { tab = Tab.Home }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Orange, background = Cream, surface = Color.White, onSurface = Ink)) {
-        Box(Modifier.fillMaxSize().background(Cream)) {
+        // The cream background also fills the status-bar strip; statusBarsPadding consumes that inset for every
+        // screen below, so scrolled content is laid out (and clipped) under the clock instead of behind it.
+        Box(Modifier.fillMaxSize().background(Cream).statusBarsPadding()) {
             when (sub) {
                 Sub.Logs -> LogsScreen(vm) { sub = Sub.None }
                 Sub.Apps -> AppsScreen(vm) { sub = Sub.None }
                 Sub.Subs -> SubsScreen(vm) { sub = Sub.None }
                 Sub.Editor -> EditorScreen(vm) { sub = Sub.None }
                 Sub.ConfigSub -> ConfigSubScreen(vm) { sub = Sub.None }
+                Sub.Dns -> DnsScreen(vm) { sub = Sub.None }
                 Sub.None -> {
                     when (tab) {
                         Tab.Home -> HomeScreen(vm, openLogs = { sub = Sub.Logs }, openSubs = { sub = Sub.Subs })
@@ -95,6 +99,7 @@ fun ClarityApp(vm: AppVm = viewModel()) {
                             openSubs = { sub = Sub.Subs },
                             openConfigSub = { sub = Sub.ConfigSub },
                             openEditor = { sub = Sub.Editor },
+                            openDns = { sub = Sub.Dns },
                         )
                     }
                     BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
@@ -109,20 +114,20 @@ fun ClarityApp(vm: AppVm = viewModel()) {
 @Composable
 private fun BottomBar(current: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
     Row(
-        modifier.navigationBarsPadding().padding(bottom = 14.dp)
-            .clip(RoundedCornerShape(40.dp)).background(Ink).padding(8.dp),
+        modifier.navigationBarsPadding().padding(bottom = 12.dp)
+            .clip(RoundedCornerShape(30.dp)).background(Ink).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Tab.entries.forEach { t ->
             val on = t == current
             Box(
-                Modifier.width(66.dp).height(54.dp).clip(RoundedCornerShape(27.dp))
+                Modifier.width(60.dp).height(46.dp).clip(RoundedCornerShape(23.dp))
                     .background(if (on) Orange else Color.Transparent)
                     .clickable { onSelect(t) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(t.icon, t.label, Modifier.size(24.dp), tint = if (on) Color.White else Color(0xFF9A958C))
+                Icon(t.icon, t.label, Modifier.size(22.dp), tint = if (on) Color.White else Color(0xFF9A958C))
             }
         }
     }
