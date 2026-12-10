@@ -65,13 +65,18 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openSubs: () -> Unit) {
                 vm.running -> "运行中"
                 vm.state == RootState.Stopped -> "未运行"
                 vm.state == RootState.NoRoot -> "无 Root 权限"
-                vm.state == RootState.NoModule -> "未安装模块"
+                vm.state == RootState.NoModule -> if (vm.rebootPending) "重启后生效" else "未安装模块"
                 else -> "检测中"
             },
         )
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = Bottom)) {
         Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, Color.White, 48.dp, onClick = openLogs) }
+
+        if (vm.showModuleCard()) {
+            ModuleCard(vm)
+            SpacerH(12.dp)
+        }
 
         if (vm.subsPlaceholder) {
             BentoCard(Modifier.fillMaxWidth(), color = Orange, onClick = openSubs) {
@@ -176,7 +181,7 @@ private fun PowerCard(vm: AppVm, modifier: Modifier) {
         RootState.Running -> Triple("TUN · 运行中", "已连接", if (vm.apiOk) "点按断开" else "API 未响应 · 点按断开")
         RootState.Stopped -> Triple("TUN · 已停止", "未连接", "点按连接")
         RootState.NoRoot -> Triple("TUN · 不可用", "无 Root", "授予 Root 后点按重试")
-        RootState.NoModule -> Triple("TUN · 不可用", "未安装", "请先刷入 honk_tun 模块")
+        RootState.NoModule -> Triple("TUN · 不可用", "未安装", if (vm.rebootPending) "模块已安装，重启后生效" else if (vm.bundled != null) "点上方按钮一键安装模块" else "请先刷入 honk_tun 模块")
         RootState.Unknown -> Triple("TUN", "检测中", "正在请求 Root…")
     }
     val active = vm.state == RootState.Running

@@ -67,7 +67,11 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit, openSu
             BentoCard(Modifier.fillMaxWidth(), color = OrangeSoft) {
                 Text(
                     when (vm.state) {
-                        RootState.NoModule -> "没有找到 honk_tun 模块，请先在 Magisk / KernelSU 里刷入。"
+                        RootState.NoModule -> when {
+                            vm.rebootPending -> "模块已安装，重启手机后生效。"
+                            vm.bundled != null -> "没有找到 honk_tun 模块，可以在下方「关于」里一键安装。"
+                            else -> "没有找到 honk_tun 模块，请先在 Magisk / KernelSU 里刷入。"
+                        }
                         RootState.Unknown -> "正在请求 Root 权限…"
                         else -> "没有 Root 权限，设置不可用。请在 Root 管理器里允许 Honk Box。"
                     },
@@ -112,8 +116,33 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit, openSu
             NavRow("DNS", s["DNS"].substringBefore(',').ifEmpty { null }) { showDns = true }
             InsetDivider()
             NavRow("日志", null, onClick = openLogs)
+        }
+        SpacerH(12.dp)
+
+        // 关于
+        Label("关于", Gray)
+        SpacerH(8.dp)
+        BentoCard(Modifier.fillMaxWidth(), padding = 0.dp) {
+            NavRow("honk-tund", vm.version ?: "—", chevron = false) {}
             InsetDivider()
-            NavRow("关于 · honk-tund ${vm.version ?: "—"}", vm.moduleVersion?.let { "模块 $it" }, chevron = false) {}
+            val installed = when {
+                vm.moduleVersion != null -> vm.moduleVersion + (vm.moduleCode?.let { " ($it)" } ?: "")
+                vm.state == RootState.NoModule -> "未安装"
+                else -> "—"
+            }
+            NavRow("模块版本", installed, chevron = false) {}
+            vm.pendingVersion?.let {
+                InsetDivider()
+                NavRow("待生效", "$it · 重启后生效", chevron = false) {}
+            }
+            InsetDivider()
+            NavRow("App 内置模块", vm.bundled?.let { "${it.version} (${it.code})" } ?: "无", chevron = false) {}
+            InsetDivider()
+            NavRow(installLabel(vm), if (vm.moduleOutdated) "有新版本" else null, enabled = vm.canInstall) { vm.installModule() }
+            if (vm.rebootPending) {
+                InsetDivider()
+                NavRow("立即重启手机", null) { vm.reboot() }
+            }
         }
         SpacerH(12.dp)
 

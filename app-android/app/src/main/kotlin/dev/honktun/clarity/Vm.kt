@@ -29,6 +29,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var settings by mutableStateOf(Settings(""))
     var autostart by mutableStateOf(true)
     var moduleVersion by mutableStateOf<String?>(null)
+    var moduleCode by mutableStateOf<Int?>(null)
+    var pendingVersion by mutableStateOf<String?>(null)
+    var pendingCode by mutableStateOf<Int?>(null)
     var busy by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
 
@@ -71,6 +74,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             if (s.settings.loaded) settings = s.settings
             autostart = s.autostart
             moduleVersion = s.moduleVersion
+            moduleCode = s.moduleCode
+            pendingVersion = s.pendingVersion
+            pendingCode = s.pendingCode
         }
         api.base = settings.apiAddress
         api.secret = settings["SECRET"]
@@ -144,6 +150,77 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             refreshStatus()
             toast = if (running) "已重启" else "重启失败，请查看日志"
             busy = false
+        }
+    }
+
+    // ---- bundled module: one-tap install / update ----
+
+    var bundled by mutableStateOf<ModuleInstaller.Bundled?>(null)
+    var installSheet by mutableStateOf(false)
+    var installing by mutableStateOf(false)
+    var installLog by mutableStateOf("")
+
+    /** null while running, then whether the last install succeeded. */
+    var installOk by mutableStateOf<Boolean?>(null)
+    var rebootPrompt by mutableStateOf(false)
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { bundled = ModuleInstaller.bundled(getApplication()) }
+    }
+
+    /** Installed (or staged) module is older than the bundled one, or missing. */
+    val moduleOutdated: Boolean
+        get() {
+            val b = bundled ?: return false
+            if ((pendingCode ?: -1) >= b.code) return false
+            return state == RootState.NoModule || (moduleCode ?: 0) < b.code
+        }
+
+    /** A module was installed and is waiting for a reboot. */
+    val rebootPending get() = pendingCode != null
+
+    val canInstall get() = bundled != null && (state == RootState.NoModule || state == RootState.Running || state == RootState.Stopped) && !installing
+
+    fun installModule() {
+        if (installing || bundled == null) return
+        installing = true
+        installOk = null
+        installLog = ""
+        installSheet = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val lines = StringBuilder()
+            val out = ModuleInstaller.install(getApplication()) { line ->
+                lines.append(line).append('\n')
+                installLog = lines.toString()
+            }
+            if (out.code != 0) {
+                if (out.text.isNotBlank() && out.text !in lines) lines.append(out.text).append('\n')
+                lines.append(
+                    when (out.code) {
+                        -1 -> "! 无法获取 Root：${out.text}"
+                        -2 -> "! 安装超时"
+                        else -> "! 安装失败（退出码 ${out.code}）"
+                    },
+                )
+                installLog = lines.toString()
+            }
+            refreshStatus()
+            installOk = out.code == 0
+            installing = false
+            if (out.code == 0) rebootPrompt = true
+        }
+    }
+
+    fun closeInstall() {
+        if (installing) return
+        installSheet = false
+        rebootPrompt = false
+    }
+
+    fun reboot() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val out = ModuleInstaller.reboot()
+            if (out.code != 0) toast = "重启失败：" + out.text.takeLast(80)
         }
     }
 

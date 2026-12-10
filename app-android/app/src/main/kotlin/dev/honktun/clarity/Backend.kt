@@ -10,6 +10,9 @@ import java.util.concurrent.TimeUnit
 /** Root side: the module's control script and its settings file, all through `su`. Blocking: call on Dispatchers.IO. */
 object Root {
     const val MOD = "/data/adb/modules/honk_tun"
+
+    /** Where Magisk / KernelSU / APatch stage a module installed from the app until the next reboot. */
+    const val MOD_UPDATE = "/data/adb/modules_update/honk_tun"
     const val SH = "$MOD/scripts/honk.sh"
     const val DIR = "/data/adb/honk"
     const val SETTINGS = "$DIR/settings.conf"
@@ -20,11 +23,18 @@ object Root {
 
     class Out(val code: Int, val text: String)
 
-    /** Runs [script] in a root shell fed through su's stdin; code -1 when su is missing, -2 on timeout. */
-    fun sh(script: String, timeoutSec: Long = 30): Out = try {
+    /** Runs [script] in a root shell fed through su's stdin; code -1 when su is missing, -2 on timeout. [onLine] streams output. */
+    fun sh(script: String, timeoutSec: Long = 30, onLine: ((String) -> Unit)? = null): Out = try {
         val p = ProcessBuilder("su").redirectErrorStream(true).start()
-        var text = ""
-        val reader = Thread { text = runCatching { p.inputStream.bufferedReader().readText() }.getOrDefault("") }
+        val buf = StringBuffer()
+        val reader = Thread {
+            runCatching {
+                p.inputStream.bufferedReader().forEachLine { line ->
+                    buf.append(line).append('\n')
+                    onLine?.invoke(line)
+                }
+            }
+        }
         reader.start()
         p.outputStream.bufferedWriter().use {
             it.write(script)
@@ -33,7 +43,7 @@ object Root {
         val done = p.waitFor(timeoutSec, TimeUnit.SECONDS)
         if (!done) p.destroy()
         reader.join(1500)
-        Out(if (done) p.exitValue() else -2, text.trim())
+        Out(if (done) p.exitValue() else -2, buf.toString().trim())
     } catch (e: Exception) {
         Out(-1, e.message ?: "su failed")
     }
@@ -44,13 +54,19 @@ object Root {
     fun status(): Status {
         val out = sh(
             """
-            if [ ! -f $SH ]; then echo NOMOD; exit 0; fi
-            sh $SH status >/dev/null 2>&1 && echo RUN || echo STOP
+            if [ ! -f $SH ]; then
+              echo NOMOD
+            else
+              sh $SH status >/dev/null 2>&1 && echo RUN || echo STOP
+            fi
             [ -f $NO_AUTOSTART ] && echo NOAUTO
             echo ---SETTINGS---
             cat $SETTINGS 2>/dev/null
             echo ---PROP---
             cat $MOD/module.prop 2>/dev/null
+            echo ---UPD---
+            cat $MOD_UPDATE/module.prop 2>/dev/null
+            true
             """.trimIndent(),
         )
         if (out.code != 0 || out.text.contains("Permission denied") && !out.text.contains("---SETTINGS---")) {
@@ -58,14 +74,24 @@ object Root {
         }
         val head = out.text.substringBefore("---SETTINGS---")
         val settings = out.text.substringAfter("---SETTINGS---", "").substringBefore("---PROP---").trim()
-        val prop = out.text.substringAfter("---PROP---", "")
+        val prop = out.text.substringAfter("---PROP---", "").substringBefore("---UPD---")
+        val upd = out.text.substringAfter("---UPD---", "")
         val state = when {
             "NOMOD" in head -> RootState.NoModule
             "RUN" in head -> RootState.Running
             else -> RootState.Stopped
         }
-        val version = prop.lines().firstOrNull { it.startsWith("version=") }?.substringAfter('=')
-        return Status(state, Settings(settings), autostart = "NOAUTO" !in head, moduleVersion = version)
+        val version = if (state == RootState.NoModule) null else propValue(prop, "version")
+        val code = if (state == RootState.NoModule) null else propValue(prop, "versionCode")?.toIntOrNull()
+        return Status(
+            state,
+            Settings(settings),
+            autostart = "NOAUTO" !in head,
+            moduleVersion = version,
+            moduleCode = code,
+            pendingVersion = propValue(upd, "version"),
+            pendingCode = propValue(upd, "versionCode")?.toIntOrNull(),
+        )
     }
 
     fun control(cmd: String): Out = sh("sh $SH $cmd", 60)
@@ -82,7 +108,20 @@ object Root {
 
 enum class RootState { Unknown, NoRoot, NoModule, Running, Stopped }
 
-class Status(val state: RootState, val settings: Settings = Settings(""), val autostart: Boolean = true, val moduleVersion: String? = null)
+class Status(
+    val state: RootState,
+    val settings: Settings = Settings(""),
+    val autostart: Boolean = true,
+    val moduleVersion: String? = null,
+    val moduleCode: Int? = null,
+    /** A module staged in modules_update (installed, waiting for a reboot). */
+    val pendingVersion: String? = null,
+    val pendingCode: Int? = null,
+)
+
+/** `key=value` from a module.prop text. */
+fun propValue(prop: String, key: String): String? =
+    prop.lines().firstOrNull { it.trim().startsWith("$key=") }?.substringAfter('=')?.trim()?.ifEmpty { null }
 
 /** settings.conf: shell `KEY=VALUE` lines. [with] rewrites only the changed keys and keeps comments and order. */
 class Settings(val raw: String) {

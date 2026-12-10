@@ -100,6 +100,7 @@ fun ClarityApp(vm: AppVm = viewModel()) {
                     BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
                 }
             }
+            ModuleInstallHost(vm)
         }
     }
 }

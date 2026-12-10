@@ -16,11 +16,13 @@
 | `module/` | 模块本体：安装脚本、开机启动、「操作」按钮开关、路由脚本 |
 | `module/scripts/honk.sh` | start / stop / restart / status / log，负责 ip rule、路由表、守护进程崩溃自动重启 |
 | `module/config/` | 默认 config.dae（国内直连模板）和 settings.conf |
-| `.github/workflows/build.yml` | GitHub Actions 自动编译并打包成可刷的 zip |
-| `app-android/` | Honk Box 控制面板 App（Compose），`.github/workflows/apk.yml` 编译 |
+| `.github/workflows/build.yml` | GitHub Actions：先编译模块 zip，再编译内置这个 zip 的 Honk Box APK |
+| `app-android/` | Honk Box 控制面板 App（Compose），APK 里自带模块 |
 
 ## 怎么编译
-最省事：把这个文件夹推到你自己的 GitHub 仓库，Actions 会自动跑，完成后在 Artifacts 里下载 `honk_tun-arm64.zip`。
+最省事：把这个文件夹推到你自己的 GitHub 仓库，Actions（`build`）会自动跑，完成后在 Artifacts 里下载：
+- `honkbox-apk`：Honk Box App，**APK 里已经内置了同一次编译出的模块**（`assets/honk_tun.zip`），装 App 就够了
+- `honk_tun-arm64`：单独的模块 zip，想在 Magisk / KernelSU 里手动刷时用
 
 本地编译需要：Rust 1.100.0 + aarch64-linux-android target、NDK 30、cargo-ndk 4.1.2、cmake、libclang：
 ```
@@ -29,14 +31,17 @@ cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
 ```
 
 ## 怎么用
-1. 在 Magisk / KernelSU 里刷入 zip，重启
+1. 装 Honk Box，授予 Root，首页点「一键安装模块」（自动识别 Magisk / KernelSU / APatch），装完**重启手机生效**；也可以照旧在 Magisk / KernelSU 里手动刷入 zip 再重启
 2. 编辑 `/data/adb/honk/config.dae`，把 `subscription` 里的链接换成你的订阅
 3. `su -c /data/adb/modules/honk_tun/scripts/honk.sh restart`，或者在模块列表点「操作」
 4. 日志：`su -c /data/adb/modules/honk_tun/scripts/honk.sh log`
 5. 设置（分应用、IPv6、热点、API 端口、secret）在 `/data/adb/honk/settings.conf`
 
 ## Honk Box 安卓 App（可选）
-`app-android/` 是配套的 Jetpack Compose 控制面板（包名 `dev.honktun.clarity`，Android 12+）。Actions 的 `build-apk` 会编译出 `honkbox-apk`（debug 签名的 release 包）。
+`app-android/` 是配套的 Jetpack Compose 控制面板（包名 `dev.honktun.clarity`，Android 12+）。Actions 的 `build` 会编译出 `honkbox-apk`（debug 签名的 release 包），**APK 里内置模块 zip**。
+
+- 一键安装模块：没装模块时首页显示「一键安装模块」；内置模块的 versionCode 比已装的新时显示「更新模块」。App 把内置 zip 复制到 `/data/local/tmp/honk_tun.zip`，按 KernelSU（`/data/adb/ksud module install`）→ APatch（`/data/adb/apd module install`）→ Magisk（`magisk --install-module`）的顺序找到可用的管理器安装，弹出进度和输出日志；完成后提示**需要重启手机生效**（立即重启 / 稍后）。更新时保留 `/data/adb/honk/` 里的 `config.dae`、`settings.conf` 和规则数据
+- 设置 → 关于：honk-tund 版本、已装模块版本、待生效版本、App 内置模块版本、重新安装模块
 
 - 首页：一键启停（`su` 调 `honk.sh start/stop`）、本次流量、连接数/内存、实时速率、出站模式（规则/全局/直连）、当前出口节点
 - 节点：按策略组切换节点、一键测速（honk `/api/v1/probes`）

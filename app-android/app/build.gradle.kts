@@ -36,6 +36,11 @@ android {
         compose = true
     }
 
+    // assets/honk_tun.zip (the bundled module, added by CI) is already deflated: store it as-is.
+    androidResources {
+        noCompress += "zip"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
