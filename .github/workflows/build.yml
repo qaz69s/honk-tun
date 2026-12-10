@@ -29,7 +29,8 @@ jobs:
 
       - name: Build honk-tund (arm64)
         working-directory: daemon
-        run: cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
+        # boring-sys runs bindgen, which needs the target's API level (same as doona-android).
+        run: env "BINDGEN_EXTRA_CLANG_ARGS_aarch64-linux-android=--target=aarch64-linux-android31" cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
 
       - name: Geo data (MetaCubeX)
         run: |
