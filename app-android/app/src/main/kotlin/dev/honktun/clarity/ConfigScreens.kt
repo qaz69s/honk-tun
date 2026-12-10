@@ -467,7 +467,7 @@ fun ConfigSubScreen(vm: AppVm, onBack: () -> Unit) {
             Label("自动更新")
             SpacerH(8.dp)
             val hours = listOf(0, 6, 24)
-            Segmented(listOf("关闭", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0)) { vm.setCfgInterval(hours[it]) }
+            Segmented(listOf("关闭", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0)) { vm.changeCfgInterval(hours[it]) }
             SpacerH(8.dp)
             Text("后台定时拉取（WorkManager，需联网）；打开 App 时若已错过也会补拉。内容没变就不重启。", color = Gray, fontSize = 11.sp)
         }

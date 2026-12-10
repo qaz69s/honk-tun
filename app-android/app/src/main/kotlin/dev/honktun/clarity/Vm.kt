@@ -432,7 +432,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         mirrorCfg()
     }
 
-    fun setCfgInterval(hours: Int) {
+    fun changeCfgInterval(hours: Int) {
         cfgStore.interval = hours
         ConfigPull.schedule(getApplication<Application>(), hours)
         syncCfg()
