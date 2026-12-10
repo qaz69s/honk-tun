@@ -298,11 +298,14 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
             }
             if (vm.cfgChanges.isNotEmpty() || vm.cfgWarnings.isNotEmpty()) {
                 SpacerH(8.dp)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Beige).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text("为了在手机上运行，自动覆写了：", color = Ink, fontSize = Type.Small, fontWeight = FontWeight.Bold)
-                    if (vm.cfgChanges.isEmpty()) Text("· 无需改动", color = Gray, fontSize = Type.Small)
-                    vm.cfgChanges.forEach { Text("· $it", color = Gray, fontSize = Type.Small) }
-                    vm.cfgWarnings.forEach { Text("⚠ $it", color = Amber, fontSize = Type.Small) }
+                var showChanges by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Beige).clickable { showChanges = !showChanges }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    val head = "已适配手机 · ${vm.cfgChanges.size} 项" + (if (vm.cfgWarnings.isNotEmpty()) " · ${vm.cfgWarnings.size} 个提醒" else "")
+                    Text(head + if (showChanges) "  ▴" else "  ▾", color = if (vm.cfgWarnings.isNotEmpty()) Amber else Ink, fontSize = Type.Small, fontWeight = FontWeight.Bold)
+                    if (showChanges) {
+                        vm.cfgChanges.forEach { Text("· $it", color = Gray, fontSize = Type.Small) }
+                        vm.cfgWarnings.forEach { Text("⚠ $it", color = Amber, fontSize = Type.Small) }
+                    }
                 }
             }
             SpacerH(10.dp)

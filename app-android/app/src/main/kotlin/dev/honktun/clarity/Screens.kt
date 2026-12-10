@@ -247,8 +247,10 @@ fun NodesScreen(vm: AppVm) {
                         )
                     }
                 }
-                itemsIndexed(g.members, key = { _, m -> "m:" + g.id + ":" + m.id }) { i, m ->
-                    MemberRow(vm, g, m, last = i == g.members.lastIndex)
+                // The node in use goes first; the rest keep the config's order.
+                val ordered = g.members.sortedByDescending { it.id == g.selected }
+                itemsIndexed(ordered, key = { _, m -> "m:" + g.id + ":" + m.id }) { i, m ->
+                    MemberRow(vm, g, m, last = i == ordered.lastIndex)
                 }
                 if (g.members.isEmpty()) {
                     item(key = "e:" + g.id) {

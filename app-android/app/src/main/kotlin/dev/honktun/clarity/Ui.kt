@@ -354,15 +354,18 @@ fun CountryBadge(name: String, size: Dp = Dim.Badge, group: Boolean = false) {
 
 fun latencyColor(ms: Int?): Color = when {
     ms == null -> Gray
-    ms < 0 -> Red
+    ms < 0 || ms >= TIMEOUT_MS -> Red
     ms < 100 -> Green
     ms < 200 -> Amber
     else -> Red
 }
 
+/** A probe slower than this is shown as a timeout: a node that answers in 12 s is unusable anyway. */
+const val TIMEOUT_MS = 3000
+
 fun latencyText(ms: Int?): String = when {
     ms == null -> "—"
-    ms < 0 -> "超时"
+    ms < 0 || ms >= TIMEOUT_MS -> "超时"
     else -> "${ms}ms"
 }
 
