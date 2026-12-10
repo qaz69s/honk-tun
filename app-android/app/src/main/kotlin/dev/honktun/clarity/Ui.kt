@@ -1,6 +1,14 @@
 package dev.honktun.clarity
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +35,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +47,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,18 +67,55 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.util.Locale
 
-val Cream = Color(0xFFF5F1EA)
-val Orange = Color(0xFFFF6B3D)
-val OrangeSoft = Color(0xFFFFE6DC)
-val Ink = Color(0xFF1F1D1A)
-val Gray = Color(0xFF8C877F)
-val Beige = Color(0xFFEDE7DD)
-val Line = Color(0xFFEFEAE2)
+/** App look: dark mode and accent color. Colors below are read through it, so a change redraws everything. */
+object Look {
+    /** 0 跟随系统 · 1 浅色 · 2 深色 */
+    var mode by mutableStateOf(0)
+    var dark by mutableStateOf(false)
+    var accent by mutableStateOf(0)
+
+    fun load(ctx: android.content.Context) {
+        val p = ctx.getSharedPreferences("look", 0)
+        mode = p.getInt("mode", 0)
+        accent = p.getInt("accent", 0)
+    }
+
+    fun save(ctx: android.content.Context) {
+        ctx.getSharedPreferences("look", 0).edit().putInt("mode", mode).putInt("accent", accent).apply()
+    }
+    val accents = listOf(
+        Color(0xFFFF6B3D), // 橙
+        Color(0xFF3B6FF5), // 蓝
+        Color(0xFF1E9E6A), // 绿
+        Color(0xFF8B5CF6), // 紫
+        Color(0xFFE8457A), // 粉
+        Color(0xFF14A3B8), // 青
+    )
+    val accentNames = listOf("橙", "蓝", "绿", "紫", "粉", "青")
+}
+
+private fun pick(light: Long, dark: Long) = Color(if (Look.dark) dark else light)
+
+val Cream get() = pick(0xFFF5F1EA, 0xFF131210)
+val Card get() = pick(0xFFFFFFFF, 0xFF1F1D1A)
+val Orange get() = Look.accents.getOrElse(Look.accent) { Look.accents[0] }
+val OrangeSoft get() = Orange.copy(alpha = if (Look.dark) 0.22f else 0.14f)
+val Ink get() = pick(0xFF1F1D1A, 0xFFEFEBE4)
+/** Text/icon on an [Ink] background. */
+val OnInk get() = pick(0xFFFFFFFF, 0xFF1A1917)
+/** The floating tab bar. */
+val Bar get() = pick(0xFF1F1D1A, 0xFF2A2825)
+val Gray get() = pick(0xFF8C877F, 0xFF8F8A82)
+val Muted get() = pick(0xFF5E5A53, 0xFFB5B0A8)
+val Beige get() = pick(0xFFEDE7DD, 0xFF2B2926)
+val Line get() = pick(0xFFEFEAE2, 0xFF2A2825)
+val Track get() = pick(0xFFDDD7CE, 0xFF3A3733)
 val Blue = Color(0xFF3B6FF5)
-val Green = Color(0xFF1E9E4A)
-val GreenSoft = Color(0xFFE2F5E8)
-val Amber = Color(0xFFC98400)
-val Red = Color(0xFFD93B30)
+val Green get() = pick(0xFF1E9E4A, 0xFF3CC46A)
+val GreenSoft get() = pick(0xFFE2F5E8, 0xFF183524)
+val Amber get() = pick(0xFFC98400, 0xFFE0A63A)
+val Red get() = pick(0xFFD93B30, 0xFFF0605A)
+val RedSoft get() = pick(0xFFFBE3E1, 0xFF3A1E1C)
 
 // ---- icons: 24dp stroke glyphs ----
 
@@ -144,12 +195,12 @@ fun Header(overline: String?, title: String, action: (@Composable () -> Unit)? =
 }
 
 @Composable
-fun BentoCard(modifier: Modifier = Modifier, color: Color = Color.White, onClick: (() -> Unit)? = null, padding: Dp = Dim.CardPad, content: @Composable ColumnScope.() -> Unit) {
+fun BentoCard(modifier: Modifier = Modifier, color: Color = Card, onClick: (() -> Unit)? = null, padding: Dp = Dim.CardPad, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .clip(RoundedCornerShape(Dim.CardRadius))
             .background(color)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -171,7 +222,7 @@ fun SectionTitle(text: String) = Text(
 
 @Composable
 fun RoundButton(icon: ImageVector, bg: Color, tint: Color, size: Dp = Dim.IconButton, busy: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(bg).clickable(enabled = !busy, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).pressable(enabled = !busy, onClick = onClick).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         if (busy) CircularProgressIndicator(Modifier.size(size * 0.45f), color = tint, strokeWidth = 2.dp)
         else Icon(icon, null, Modifier.size(size * 0.48f), tint = tint)
     }
@@ -183,7 +234,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, bg: Color = Orang
     Box(
         modifier.fillMaxWidth().height(Dim.ButtonH).clip(RoundedCornerShape(Dim.ButtonH / 2))
             .background(if (enabled) bg else Gray)
-            .clickable(enabled = enabled && !busy, onClick = onClick),
+            .pressable(enabled = enabled && !busy, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
@@ -207,18 +258,18 @@ fun Segmented(options: List<String>, selected: Int, enabled: Boolean = true, onS
             val on = i == selected
             Box(
                 Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (on) Ink else Beige)
+                    .background(animateColorAsState(if (on) Ink else Beige, tween(220), label = "seg").value)
                     .clickable(enabled = enabled) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (on) Color.White else Color(0xFF5E5A53), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(label, color = animateColorAsState(if (on) OnInk else Muted, tween(220), label = "segT").value, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
 }
 
 @Composable
-fun Tag(text: String, bg: Color = Beige, fg: Color = Color(0xFF6B665E)) {
+fun Tag(text: String, bg: Color = Beige, fg: Color = Muted) {
     Text(
         text,
         Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 5.dp, vertical = 1.dp),
@@ -239,8 +290,8 @@ fun OrangeSwitch(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) 
         checkedTrackColor = Orange,
         checkedBorderColor = Orange,
         uncheckedThumbColor = Color.White,
-        uncheckedTrackColor = Color(0xFFDDD7CE),
-        uncheckedBorderColor = Color(0xFFDDD7CE),
+        uncheckedTrackColor = Track,
+        uncheckedBorderColor = Track,
     ),
 )
 
@@ -252,7 +303,7 @@ fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
 fun RadioDot(on: Boolean) {
     Box(
         Modifier.size(20.dp).clip(CircleShape)
-            .then(if (on) Modifier.background(Orange) else Modifier.border(2.dp, Color(0xFFDCD5CA), CircleShape)),
+            .then(if (on) Modifier.background(Orange) else Modifier.border(2.dp, Track, CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
         if (on) Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
@@ -340,7 +391,9 @@ private fun badgeColors(code: String?): Pair<Color, Color> = when (code) {
 @Composable
 fun CountryBadge(name: String, size: Dp = Dim.Badge, group: Boolean = false) {
     val code = if (group) null else countryOf(name)
-    val (bg, fg) = badgeColors(code)
+    val (bg0, fg0) = badgeColors(code)
+    val bg = if (Look.dark) fg0.copy(alpha = 0.28f) else bg0
+    val fg = if (Look.dark) lerp(fg0, Color.White, 0.55f) else fg0
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(bg), contentAlignment = Alignment.Center) {
         Text(
             code ?: if (group) "组" else name.trim().take(1).uppercase(Locale.ROOT).ifEmpty { "·" },
@@ -438,3 +491,13 @@ fun SpacerH(h: Dp) = Spacer(Modifier.height(h))
 
 @Composable
 fun SpacerW(w: Dp) = Spacer(Modifier.width(w))
+
+
+/** Click with a soft press-down scale. */
+fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "press")
+    this.graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+}

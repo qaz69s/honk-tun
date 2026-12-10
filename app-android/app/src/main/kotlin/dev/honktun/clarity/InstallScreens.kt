@@ -50,13 +50,13 @@ fun ModuleCard(vm: AppVm) {
     val b = vm.bundled
     val pendingOk = vm.pendingIsCurrent()
     when {
-        pendingOk -> BentoCard(Modifier.fillMaxWidth(), color = Ink) {
+        pendingOk -> BentoCard(Modifier.fillMaxWidth(), color = Bar) {
             Text("模块 ${vm.pendingVersion ?: ""} 已安装", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("需要重启手机生效", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
             SpacerH(12.dp)
             PillButton("立即重启", Orange) { vm.reboot() }
         }
-        vm.moduleOutdated -> BentoCard(Modifier.fillMaxWidth(), color = Ink) {
+        vm.moduleOutdated -> BentoCard(Modifier.fillMaxWidth(), color = Bar) {
             val missing = vm.state == RootState.NoModule
             Text(if (missing) "没有找到 honk_tun 模块" else "模块有新版本", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
             Text(
@@ -131,7 +131,7 @@ fun ModuleInstallHost(vm: AppVm) {
             text = { Text("安装完成，需要重启手机生效", color = Ink, fontSize = 14.sp) },
             confirmButton = { TextButton({ vm.rebootPrompt = false; vm.reboot() }) { Text("立即重启", color = Orange, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton({ vm.closeInstall() }) { Text("稍后", color = Gray) } },
-            containerColor = Color.White,
+            containerColor = Card,
         )
     }
 }

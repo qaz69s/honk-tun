@@ -1,11 +1,22 @@
 package dev.honktun.clarity
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -119,6 +130,9 @@ fun SettingsScreen(
             NavRow("重启 honk 服务", "会断网几秒", null, enabled = rooted && !vm.busy, danger = true, busy = vm.busy, onClick = { vm.restartService() })
         }
 
+        SectionTitle("外观")
+        AppearanceCard()
+
         SectionTitle("关于")
         SettingsCard {
             NavRow("内核版本", null, vm.version ?: "—", chevron = false) {}
@@ -137,7 +151,37 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    BentoCard(Modifier.fillMaxWidth(), padding = 0.dp, content = content)
+    BentoCard(Modifier.fillMaxWidth().animateContentSize(tween(260)), padding = 0.dp, content = content)
+    SpacerH(Dim.Gap)
+}
+
+/** 主题模式 + 主题色，存在本机，立即生效。 */
+@Composable
+private fun AppearanceCard() {
+    val ctx = LocalContext.current
+    BentoCard(Modifier.fillMaxWidth()) {
+        Label("主题")
+        SpacerH(8.dp)
+        Segmented(listOf("跟随系统", "浅色", "深色"), Look.mode) { Look.mode = it; Look.save(ctx) }
+        SpacerH(14.dp)
+        Label("主题色")
+        SpacerH(10.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Look.accents.forEachIndexed { i, c ->
+                val on = Look.accent == i
+                val ring by animateDpAsState(if (on) 3.dp else 0.dp, tween(200), label = "ring")
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).border(ring, Ink, CircleShape).padding(5.dp).clip(CircleShape).background(c)
+                        .pressable { Look.accent = i; Look.save(ctx) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(on, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+                    }
+                }
+            }
+        }
+    }
     SpacerH(Dim.Gap)
 }
 
@@ -167,7 +211,7 @@ internal fun NavRow(
         }
         if (value != null) {
             SpacerW(8.dp)
-            Text(value, color = Color(0xFF5E5A53), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+            Text(value, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
         }
         if (busy) CircularProgressIndicator(Modifier.padding(start = 6.dp).size(16.dp), color = if (danger) Red else Orange, strokeWidth = 2.dp)
         else if (chevron) Icon(Glyph.Chevron, null, Modifier.padding(start = 4.dp).size(18.dp), tint = Gray)
@@ -192,7 +236,7 @@ private fun SwitchRow(title: String, desc: String?, checked: Boolean, enabled: B
 @Composable
 internal fun SubHeader(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(Glyph.Back, Color.White, Ink, onClick = onBack)
+        RoundButton(Glyph.Back, Card, Ink, onClick = onBack)
         Text(title, Modifier.weight(1f).padding(start = 12.dp), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
         action?.invoke()
     }
@@ -230,7 +274,7 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
                 )
                 SpacerH(12.dp)
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(horizontal = 14.dp, vertical = 11.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Glyph.Search, null, Modifier.size(18.dp), tint = Gray)
@@ -252,7 +296,7 @@ fun AppsScreen(vm: AppVm, onBack: () -> Unit) {
                 val icon = remember(a.pkg) { vm.icon(a.pkg) }
                 val on = a.pkg in picked
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Card)
                         .clickable { if (on) picked.remove(a.pkg) else picked.add(a.pkg) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -304,7 +348,7 @@ fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
     LaunchedEffect(tab) { if (tab == 2) scroll.scrollTo(0) }
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = Dim.Page)) {
         SubHeader("日志", onBack) {
-            RoundButton(Glyph.Copy, Color.White, Ink) {
+            RoundButton(Glyph.Copy, Card, Ink) {
                 if (text.isNotBlank()) {
                     ctx.getSystemService(ClipboardManager::class.java)
                         ?.setPrimaryClip(ClipData.newPlainText(listOf("运行日志", "引擎日志", "诊断")[tab], text))
@@ -312,7 +356,7 @@ fun LogsScreen(vm: AppVm, onBack: () -> Unit) {
                 }
             }
             SpacerW(8.dp)
-            RoundButton(Glyph.Refresh, Ink, Color.White, busy = tab == 2 && vm.diagBusy) {
+            RoundButton(Glyph.Refresh, Ink, OnInk, busy = tab == 2 && vm.diagBusy) {
                 when (tab) {
                     0 -> scope.launch { vm.loadLog() }
                     1 -> scope.launch { vm.loadEngineLog() }

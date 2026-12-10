@@ -1,5 +1,8 @@
 package dev.honktun.clarity
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,7 +74,7 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openConfig: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dim.Page).padding(bottom = navClearance()),
         verticalArrangement = Arrangement.spacedBy(Dim.Gap),
     ) {
-        Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, Color.White, onClick = openLogs) }
+        Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, OnInk, onClick = openLogs) }
 
         if (vm.showModuleCard()) ModuleCard(vm)
 
@@ -186,14 +189,14 @@ private fun PowerCard(vm: AppVm, modifier: Modifier) {
         RootState.Unknown -> Triple("TUN", "检测中", "")
     }
     val active = vm.state == RootState.Running
-    BentoCard(modifier, color = if (active) Orange else Ink, onClick = { vm.toggleTun() }, padding = 14.dp) {
+    BentoCard(modifier, color = animateColorAsState(if (active) Orange else Bar, tween(300), label = "power").value, onClick = { vm.toggleTun() }, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(top, Modifier.weight(1f), color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         SpacerH(10.dp)
         Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
             if (vm.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Orange, strokeWidth = 2.dp)
-            else Icon(Glyph.Power, "开关", Modifier.size(22.dp), tint = if (active) Orange else Ink)
+            else Icon(Glyph.Power, "开关", Modifier.size(22.dp), tint = if (active) Orange else Color(0xFF1F1D1A))
         }
         Spacer(Modifier.weight(1f))
         Text(big, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
@@ -234,14 +237,14 @@ fun NodesScreen(vm: AppVm) {
         groups.forEachIndexed { gi, g ->
             val expanded = open == g.id
             item(key = "g:" + g.id) {
-                GroupRow(vm, g, expanded, Modifier.padding(top = if (gi == 0) 0.dp else Dim.Gap)) { open = if (expanded) null else g.id }
+                GroupRow(vm, g, expanded, Modifier.animateItem().padding(top = if (gi == 0) 0.dp else Dim.Gap)) { open = if (expanded) null else g.id }
             }
             if (expanded) {
                 if (!g.canSelect) {
                     item(key = "n:" + g.id) {
                         Text(
                             "自动选择，不可手动切换",
-                            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = Dim.RowPadH, vertical = 6.dp),
+                            Modifier.fillMaxWidth().background(Card).padding(horizontal = Dim.RowPadH, vertical = 6.dp),
                             color = Gray,
                             fontSize = Type.Small,
                         )
@@ -250,13 +253,13 @@ fun NodesScreen(vm: AppVm) {
                 // The node in use goes first; the rest keep the config's order.
                 val ordered = g.members.sortedByDescending { it.id == g.selected }
                 itemsIndexed(ordered, key = { _, m -> "m:" + g.id + ":" + m.id }) { i, m ->
-                    MemberRow(vm, g, m, last = i == ordered.lastIndex)
+                    Box(Modifier.animateItem()) { MemberRow(vm, g, m, last = i == ordered.lastIndex) }
                 }
                 if (g.members.isEmpty()) {
                     item(key = "e:" + g.id) {
                         Text(
                             "这个组没有成员",
-                            Modifier.fillMaxWidth().clip(segmentShape(false, true)).background(Color.White).padding(Dim.RowPadH),
+                            Modifier.fillMaxWidth().clip(segmentShape(false, true)).background(Card).padding(Dim.RowPadH),
                             color = Gray,
                             fontSize = Type.Body,
                         )
@@ -277,7 +280,7 @@ private fun GroupRow(vm: AppVm, g: GroupInfo, expanded: Boolean, modifier: Modif
         sel.isGroup && leafName != null && leafName != sel.name -> "${sel.name} › $leafName"
         else -> sel.name
     }
-    Column(modifier.fillMaxWidth().clip(segmentShape(true, !expanded)).background(Color.White)) {
+    Column(modifier.fillMaxWidth().clip(segmentShape(true, !expanded)).background(Card)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onToggle).padding(horizontal = Dim.RowPadH, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -307,7 +310,7 @@ private fun GroupRow(vm: AppVm, g: GroupInfo, expanded: Boolean, modifier: Modif
 private fun MemberRow(vm: AppVm, g: GroupInfo, m: Member, last: Boolean) {
     val node = if (m.isGroup) null else vm.memberNode(m)
     val on = g.selected == m.id
-    Column(Modifier.fillMaxWidth().clip(segmentShape(false, last)).background(if (on) Color(0xFFFFF6F2) else Color.White)) {
+    Column(Modifier.fillMaxWidth().clip(segmentShape(false, last)).background(Card).background(if (on) Orange.copy(alpha = 0.07f) else Color.Transparent)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = g.canSelect) { vm.select(g, m) }
                 .padding(start = Dim.RowPadH + 8.dp, end = Dim.RowPadH, top = 8.dp, bottom = 8.dp),
@@ -372,7 +375,7 @@ private fun ConnRow(vm: AppVm, c: Conn, first: Boolean, last: Boolean) {
         else -> c.leafId?.let { vm.nodes[it]?.name } ?: c.outbound ?: "代理"
     }
     val sub = listOfNotNull(app, c.rule?.let { shortRule(it) }, out, if (c.udp) "UDP" else "TCP").joinToString(" · ")
-    Column(Modifier.fillMaxWidth().clip(segmentShape(first, last)).background(Color.White)) {
+    Column(Modifier.fillMaxWidth().clip(segmentShape(first, last)).background(Card)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -396,7 +399,7 @@ private fun ConnRow(vm: AppVm, c: Conn, first: Boolean, last: Boolean) {
                         Tag("直连", GreenSoft, Green)
                         SpacerW(4.dp)
                     } else if (blocked) {
-                        Tag("拦截", Color(0xFFFBE3E1), Red)
+                        Tag("拦截", RedSoft, Red)
                         SpacerW(4.dp)
                     }
                     Text(sub, color = Gray, fontSize = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)

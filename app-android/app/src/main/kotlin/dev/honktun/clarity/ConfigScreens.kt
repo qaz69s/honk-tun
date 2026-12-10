@@ -5,7 +5,16 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +117,7 @@ private fun UrlDialog(url0: String, onDismiss: () -> Unit, onSave: (String) -> U
                 Field("链接", url, "https://…", { url = it }) {
                     Text(
                         "粘贴",
-                        Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { url = clipboardText(ctx) }
+                        Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(Card).clickable { url = clipboardText(ctx) }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         color = Orange,
                         fontSize = 12.sp,
@@ -120,7 +129,7 @@ private fun UrlDialog(url0: String, onDismiss: () -> Unit, onSave: (String) -> U
         },
         confirmButton = { TextButton({ onSave(t) }, enabled = urlOk) { Text("保存", color = if (urlOk) Orange else Gray) } },
         dismissButton = { TextButton(onDismiss) { Text("取消", color = Gray) } },
-        containerColor = Color.White,
+        containerColor = Card,
     )
 }
 
@@ -132,7 +141,7 @@ private fun Confirm(title: String, text: String, ok: String = "确定", onDismis
         text = { Text(text, fontSize = 13.sp, color = Ink) },
         confirmButton = { TextButton({ onDismiss(); onOk() }) { Text(ok, color = Orange) } },
         dismissButton = { TextButton(onDismiss) { Text("取消", color = Gray) } },
-        containerColor = Color.White,
+        containerColor = Card,
     )
 }
 
@@ -187,7 +196,7 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
             Text("● 未保存", color = Orange, fontSize = 12.sp)
         }
         if (issues.isNotEmpty()) {
-            Column(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 120.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).verticalScroll(rememberScrollState()).padding(10.dp)) {
+            Column(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 120.dp).clip(RoundedCornerShape(14.dp)).background(Card).verticalScroll(rememberScrollState()).padding(10.dp)) {
                 issues.forEach { iss ->
                     Text(
                         (iss.line?.let { "第 $it 行 · " } ?: "") + iss.message,
@@ -285,42 +294,65 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
         }
     }
 
-    BentoCard(Modifier.fillMaxWidth(), padding = 0.dp) {
-        NavRow("配置链接", vm.cfgUrl.ifBlank { "点这里填写配置文件的下载链接" }, if (vm.cfgUrl.isBlank()) "未设置" else null, enabled = enabled) { editUrl = true }
-        Column(Modifier.padding(start = Dim.RowPadH, end = Dim.RowPadH, bottom = 12.dp)) {
-            val status = when {
-                vm.cfgStatusTime == 0L -> "还没有更新过"
-                else -> "上次更新 ${agoCn(vm.cfgStatusTime)} · " + (if (vm.cfgStatusOk) "成功" else "失败")
+    val hasUrl = vm.cfgUrl.isNotBlank()
+    var details by remember { mutableStateOf(false) }
+    BentoCard(Modifier.fillMaxWidth().animateContentSize(tween(260)), padding = 0.dp) {
+        // 订阅：只显示域名，链接不外露
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = enabled) { editUrl = true }.padding(start = Dim.RowPadH, end = 10.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(if (hasUrl) maskUrl(vm.cfgUrl) else "添加订阅", color = if (enabled) Ink else Gray, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val (line, color) = when {
+                    !hasUrl -> "填写完整配置文件链接" to Gray
+                    vm.cfgBusy -> "正在更新…" to Gray
+                    vm.cfgStatusTime == 0L -> "还没有更新过" to Gray
+                    vm.cfgStatusOk -> "${agoCn(vm.cfgStatusTime)}更新" to Green
+                    else -> "更新失败 · ${agoCn(vm.cfgStatusTime)}" to Red
+                }
+                Text(line, color = color, fontSize = Type.Small, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-            Text(status, color = if (vm.cfgStatusTime == 0L) Gray else if (vm.cfgStatusOk) Green else Red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            if (vm.cfgStatusTime != 0L && vm.cfgStatusMsg.isNotBlank()) {
-                Text(vm.cfgStatusMsg, color = Gray, fontSize = Type.Small, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (hasUrl) {
+                RoundButton(Glyph.Refresh, Beige, Ink, size = 38.dp, busy = vm.cfgBusy) { if (enabled) vm.pullConfig(force = true) }
+            } else {
+                Icon(Glyph.Chevron, null, Modifier.size(18.dp), tint = Gray)
             }
-            if (vm.cfgChanges.isNotEmpty() || vm.cfgWarnings.isNotEmpty()) {
-                SpacerH(8.dp)
-                var showChanges by remember { mutableStateOf(false) }
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Beige).clickable { showChanges = !showChanges }.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    val head = "已适配手机 · ${vm.cfgChanges.size} 项" + (if (vm.cfgWarnings.isNotEmpty()) " · ${vm.cfgWarnings.size} 个提醒" else "")
-                    Text(head + if (showChanges) "  ▴" else "  ▾", color = if (vm.cfgWarnings.isNotEmpty()) Amber else Ink, fontSize = Type.Small, fontWeight = FontWeight.Bold)
-                    if (showChanges) {
-                        vm.cfgChanges.forEach { Text("· $it", color = Gray, fontSize = Type.Small) }
-                        vm.cfgWarnings.forEach { Text("⚠ $it", color = Amber, fontSize = Type.Small) }
-                    }
+        }
+        // 结果详情：默认收起
+        val hasDetail = vm.cfgStatusTime != 0L && (vm.cfgStatusMsg.isNotBlank() || vm.cfgChanges.isNotEmpty() || vm.cfgWarnings.isNotEmpty())
+        if (hasDetail) {
+            Row(
+                Modifier.fillMaxWidth().clickable { details = !details }.padding(horizontal = Dim.RowPadH, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val head = buildList {
+                    if (vm.cfgChanges.isNotEmpty()) add("已适配 ${vm.cfgChanges.size} 项")
+                    if (vm.cfgWarnings.isNotEmpty()) add("${vm.cfgWarnings.size} 个提醒")
+                }.joinToString(" · ").ifEmpty { "详情" }
+                Text(head, Modifier.weight(1f), color = if (vm.cfgWarnings.isNotEmpty()) Amber else Gray, fontSize = Type.Small)
+                val rot by animateFloatAsState(if (details) 90f else 0f, tween(200), label = "chev")
+                Icon(Glyph.Chevron, null, Modifier.size(14.dp).rotate(rot), tint = Gray)
+            }
+            AnimatedVisibility(details, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(Modifier.padding(horizontal = Dim.RowPadH).padding(bottom = 6.dp)) {
+                    if (vm.cfgStatusMsg.isNotBlank()) Text(vm.cfgStatusMsg, color = Gray, fontSize = Type.Small)
+                    vm.cfgChanges.forEach { Text("· $it", color = Gray, fontSize = Type.Small) }
+                    vm.cfgWarnings.forEach { Text("⚠ $it", color = Amber, fontSize = Type.Small) }
                 }
             }
-            SpacerH(10.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("立即更新", Modifier.weight(1f), primary = true, enabled = enabled && vm.cfgUrl.isNotBlank(), busy = vm.cfgBusy) { vm.pullConfig(force = true) }
-                Pill("从文件导入", Modifier.weight(1f), enabled = enabled && !vm.cfgBusy) { picker.launch(arrayOf("*/*")) }
-            }
-            SpacerH(12.dp)
-            Text("自动更新", color = Gray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             SpacerH(6.dp)
-            val hours = listOf(0, 6, 24)
-            Segmented(listOf("关", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0), enabled = enabled && vm.cfgUrl.isNotBlank()) { vm.changeCfgInterval(hours[it]) }
+        }
+        InsetDivider()
+        val hours = listOf(0, 6, 24)
+        val autoText = when (vm.cfgInterval) { 6 -> "每 6 小时"; 24 -> "每天"; else -> "关" }
+        NavRow("自动更新", null, autoText, enabled = enabled && hasUrl) {
+            vm.changeCfgInterval(hours[(hours.indexOf(vm.cfgInterval).coerceAtLeast(0) + 1) % hours.size])
         }
         InsetDivider()
         NavRow("编辑配置", null, null, enabled = enabled, onClick = openEditor)
+        InsetDivider()
+        NavRow("从文件导入", null, null, enabled = enabled && !vm.cfgBusy) { picker.launch(arrayOf("*/*")) }
     }
     SpacerH(Dim.Gap)
 
@@ -338,3 +370,8 @@ fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
         }
     }
 }
+
+
+/** "https://v.example.com/c/SECRET" -> "v.example.com"：订阅地址只露域名。 */
+internal fun maskUrl(url: String): String =
+    runCatching { java.net.URI(url.trim()).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "已设置"
