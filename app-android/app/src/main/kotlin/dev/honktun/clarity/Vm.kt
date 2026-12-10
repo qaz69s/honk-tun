@@ -423,54 +423,57 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- config.dae: subscriptions, editor, 配置订阅 ----
+    // ---- config: one URL → source file → 覆写 → config.dae ----
 
     private val cfgStore = ConfigSubStore(app)
 
-    var subEntries by mutableStateOf<List<SubEntry>>(emptyList())
     var subsLoaded by mutableStateOf(false)
     var subsPlaceholder by mutableStateOf(false)
     var cfgBusy by mutableStateOf(false)
 
-    var cfgSubs by mutableStateOf(cfgStore.list)
-    var cfgActive by mutableStateOf(cfgStore.active)
+    var cfgUrl by mutableStateOf(cfgStore.url)
     var cfgInterval by mutableStateOf(cfgStore.interval)
-    var cfgLastTime by mutableStateOf(cfgStore.lastTime)
-    var cfgLastResult by mutableStateOf(cfgStore.lastResult)
-    var cfgLastOk by mutableStateOf(cfgStore.lastOk)
+    var cfgStatusTime by mutableStateOf(cfgStore.statusTime)
+    var cfgStatusOk by mutableStateOf(cfgStore.statusOk)
+    var cfgStatusMsg by mutableStateOf(cfgStore.statusMsg)
+    var cfgChanges by mutableStateOf(cfgStore.overrideChanges)
+    var cfgWarnings by mutableStateOf(cfgStore.overrideWarnings)
     private var autoChecked = false
 
+    /** Whether the config still only has the template's example subscription (Home shows a setup card). */
     suspend fun loadSubs() = withContext(Dispatchers.IO) {
-        val text = ConfigFile.read() ?: return@withContext
-        val block = DaeSubs.find(text)
-        subEntries = block?.entries ?: emptyList()
-        subsPlaceholder = block?.placeholderOnly == true
+        val text = ConfigFile.readSource() ?: return@withContext
+        subsPlaceholder = DaeSubs.find(text)?.placeholderOnly == true
         subsLoaded = true
     }
 
-    suspend fun readConfig(path: String = ConfigFile.PATH): String? = withContext(Dispatchers.IO) { ConfigFile.read(path) }
+    /** The user's own config file (config.source.dae, or config.dae before the first 0.3 save). */
+    suspend fun readSource(): String? = withContext(Dispatchers.IO) { ConfigFile.readSource() }
 
     suspend fun hasBackup(): Boolean = withContext(Dispatchers.IO) { ConfigFile.hasBackup() }
 
-    /** Validation without saving: API when the engine runs, else the offline check. */
-    suspend fun validate(text: String): ValidationResult = withContext(Dispatchers.IO) {
+    /** Validation without saving, of the file the source turns into; lines point back into the source. */
+    suspend fun validate(source: String): ValidationResult = withContext(Dispatchers.IO) {
+        val o = ConfigOverride.apply(source)
         if (running) {
             try {
-                return@withContext api.validateConfig(text)
+                return@withContext ConfigPull.mapIssues(api.validateConfig(o.text), o)
             } catch (e: Exception) {
                 if (e is HttpError && e.code == 401) return@withContext ValidationResult(false, listOf(ConfigIssue("error", null, "API 鉴权失败（SECRET 不匹配）")))
             }
         }
-        val err = basicConfigCheck(text)
+        val err = basicConfigCheck(source)
         ValidationResult(err == null, listOfNotNull(err?.let { ConfigIssue("error", null, it) }, ConfigIssue("info", null, "引擎未运行，只做了基本检查")))
     }
 
-    /** Validates, backs up, writes config.dae and restarts honk; [done] gets the outcome on the main thread. */
-    fun applyConfig(text: String, done: (ConfigPull.Result) -> Unit = {}) {
+    /** Saves [source] as the user's file, regenerates config.dae, validates, restarts; [done] runs on the main thread. */
+    fun applyConfig(source: String, done: (ConfigPull.Result) -> Unit = {}) {
         if (cfgBusy) return
         cfgBusy = true
         viewModelScope.launch(Dispatchers.IO) {
-            val r = ConfigPull.applyConfig(text)
+            val r = ConfigPull.applyConfig(source)
+            cfgStore.record(r)
+            syncCfg()
             afterConfigChange(r)
             withContext(Dispatchers.Main) { done(r) }
         }
@@ -486,41 +489,29 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         cfgBusy = false
     }
 
-    /** Rewrites only the subscription block. */
-    fun saveSubs(entries: List<SubEntry>, done: (ConfigPull.Result) -> Unit = {}) {
-        if (cfgBusy) return
-        cfgBusy = true
-        viewModelScope.launch(Dispatchers.IO) {
-            val text = ConfigFile.read()
-            val r = if (text == null) ConfigPull.Result(false, "读不到 config.dae") else ConfigPull.applyConfig(DaeSubs.replace(text, entries))
-            afterConfigChange(r)
-            withContext(Dispatchers.Main) { done(r) }
-        }
-    }
-
+    /** Puts the previous source back (and regenerates config.dae from it). */
     fun restoreBackup(done: (ConfigPull.Result) -> Unit = {}) {
         if (cfgBusy) return
         cfgBusy = true
         viewModelScope.launch(Dispatchers.IO) {
-            val out = ConfigFile.restoreBackup()
-            val r = if (out.code != 0) {
-                ConfigPull.Result(false, "恢复失败：" + out.text.takeLast(80))
-            } else {
-                Root.control("restart")
-                if (Root.status().state == RootState.Running) ConfigPull.Result(true, "已恢复备份并重启") else ConfigPull.Result(false, "已恢复备份，但 honk 没能启动")
-            }
-            afterConfigChange(r)
-            withContext(Dispatchers.Main) { done(r) }
+            val bak = ConfigFile.readBackup()
+            val r = if (bak == null) ConfigPull.Result(false, "没有备份") else ConfigPull.applyConfig(bak)
+            val shown = if (r.ok) ConfigPull.Result(true, "已恢复备份并重启", r.issues, r.override) else r
+            cfgStore.record(shown)
+            syncCfg()
+            afterConfigChange(shown)
+            withContext(Dispatchers.Main) { done(shown) }
         }
     }
 
     private fun syncCfg() {
-        cfgSubs = cfgStore.list
-        cfgActive = cfgStore.active
+        cfgUrl = cfgStore.url
         cfgInterval = cfgStore.interval
-        cfgLastTime = cfgStore.lastTime
-        cfgLastResult = cfgStore.lastResult
-        cfgLastOk = cfgStore.lastOk
+        cfgStatusTime = cfgStore.statusTime
+        cfgStatusOk = cfgStore.statusOk
+        cfgStatusMsg = cfgStore.statusMsg
+        cfgChanges = cfgStore.overrideChanges
+        cfgWarnings = cfgStore.overrideWarnings
     }
 
     private fun mirrorCfg() {
@@ -529,9 +520,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setCfgSubs(list: List<ConfigSub>, active: Int) {
-        cfgStore.list = list
-        cfgStore.active = active.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+    fun setCfgUrl(url: String) {
+        cfgStore.url = url
+        if (url.isBlank()) ConfigPull.schedule(getApplication<Application>(), 0)
+        else if (cfgStore.interval > 0) ConfigPull.schedule(getApplication<Application>(), cfgStore.interval)
         syncCfg()
         mirrorCfg()
     }
@@ -558,7 +550,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (autoChecked) return
         autoChecked = true
         val h = cfgStore.interval
-        if (h <= 0 || cfgStore.current() == null) return
+        if (h <= 0 || cfgStore.url.isBlank()) return
         ConfigPull.schedule(getApplication<Application>(), h)
         if (System.currentTimeMillis() - cfgStore.lastTime > (h + 1) * 3_600_000L) pullConfig(force = false)
     }

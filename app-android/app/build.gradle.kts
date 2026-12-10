@@ -16,8 +16,8 @@ android {
         applicationId = "dev.honktun.clarity"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Pure Kotlin app; only drop the other ABIs of androidx's small native helper.
         ndk {
             abiFilters += "arm64-v8a"
@@ -62,4 +62,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // 配置订阅的后台定时拉取
     implementation("androidx.work:work-runtime-ktx:2.11.2")
+    // ConfigOverride (覆写) unit tests, run on the JVM in CI
+    testImplementation("junit:junit:4.13.2")
 }

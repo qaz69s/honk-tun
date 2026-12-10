@@ -1,0 +1,110 @@
+global {
+    data_dir: '/data/adb/honk/data'
+    log_level: info
+    dial_mode: domain
+    allow_insecure: true
+    tcp_check_url: 'http://cp.cloudflare.com'
+    tcp_check_http_method: HEAD
+    udp_check_dns: 'dns.google.com:53,8.8.8.8'
+    check_interval: 30s
+    check_tolerance: 50ms
+    bootstrap_resolver: '223.5.5.5:53'
+}
+
+assets {
+    route: direct
+}
+
+subscription {
+    one: 'https://sub.example.invalid/s/token'
+}
+
+group {
+    Proxy {
+        filter: subtag('one')
+        policy: select
+        interrupt_connections: true
+        final: direct
+    }
+    Youtube {
+        filter: subtag('one')
+        policy: select
+        interrupt_connections: true
+        final: Proxy
+    }
+    Google {
+        filter: subtag('one')
+        policy: select
+        interrupt_connections: true
+        final: Proxy
+    }
+    Telegram {
+        filter: subtag('one')
+        policy: select
+        interrupt_connections: true
+        final: Proxy
+    }
+    Spotify {
+        filter: name(regex: '马来西亚') && !name(regex: '排除')
+        policy: select
+        interrupt_connections: true
+        final: Proxy
+    }
+    Openai {
+        filter: subtag('one')
+        policy: select
+        interrupt_connections: true
+        final: Proxy
+    }
+    Emby {
+        filter: name(regex: '🇺🇸|US|美国|德国|United States') && !name(regex: 'Bandwagonhost')
+        policy: select
+        interrupt_connections: true
+    }
+}
+
+dns {
+    ipversion_prefer: 4
+    upstream {
+        alidns:    'https://dns.alidns.com/dns-query' -> direct
+        googledns: 'https://dns.google/dns-query' -> Proxy
+    }
+    routing {
+        request {
+            qname(geosite:cn)               -> alidns
+            qname(geosite:private)          -> asis
+            qname(geosite:category-ads-all) -> reject
+            fallback: googledns
+        }
+    }
+}
+
+routing {
+    dport(67,68) -> direct(must)
+    dip(geoip: private) -> direct
+    dip(geoip: cn) -> direct
+    domain(geosite: geolocation-cn) -> direct
+    domain(geosite:category-ads-all) -> block
+    l4proto(udp) && dport(443) -> block
+    domain(geosite: youtube) -> Youtube
+    domain(geosite: google) -> Google
+    domain(geosite: spotify) -> Spotify
+    domain(geosite:category-ai-chat-!cn) -> Openai
+    domain(suffix: cn2gias.uk, suffix: emby.moe, suffix: xxlb.net, suffix: sfcj.org, suffix: media.emby.pro) -> Emby
+    dip(95.161.76.100/31) -> block
+    dip(91.108.16.0/22, 91.108.56.0/22, '2001:b28:f23f::/48') -> Telegram
+    dip(91.108.12.0/22, '2001:b28:f23d::/48') -> Telegram
+    dip(149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, '2001:67c:4e8::/48', '2001:b28:f23c::/48') -> Telegram
+    domain(geosite:telegram) -> Telegram
+    fallback: Proxy
+}
+
+experimental {
+    native_api {
+        enabled: true
+        listen: '0.0.0.0:9527'
+        secret: 'test-secret'
+        ui: 'embedded'
+        config_write: true
+    }
+}

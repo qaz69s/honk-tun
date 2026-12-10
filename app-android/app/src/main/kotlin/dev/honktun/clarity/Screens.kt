@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 // ======================= 首页 =======================
 
 @Composable
-fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openSubs: () -> Unit) {
+fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openConfig: () -> Unit) {
     Polling(1000) { if (vm.state != RootState.NoRoot && vm.state != RootState.NoModule) vm.pollHome() }
     Polling(5000) { vm.refreshStatus() }
     LaunchedEffect(vm.state) { if ((vm.state == RootState.Running || vm.state == RootState.Stopped) && !vm.subsLoaded) vm.loadSubs() }
@@ -75,12 +75,12 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openSubs: () -> Unit) {
 
         if (vm.showModuleCard()) ModuleCard(vm)
 
-        if (vm.subsPlaceholder) {
-            BentoCard(Modifier.fillMaxWidth(), color = Orange, onClick = openSubs) {
+        if (vm.subsPlaceholder && vm.cfgUrl.isBlank()) {
+            BentoCard(Modifier.fillMaxWidth(), color = Orange, onClick = openConfig) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("还没有订阅，点这里添加", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
-                        Text("配置里还是示例链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
+                        Text("还没有配置，点这里填配置链接", color = Color.White, fontSize = Type.CardTitle, fontWeight = FontWeight.Bold)
+                        Text("在 设置 → 配置 里填一个配置文件链接", color = Color.White.copy(alpha = 0.85f), fontSize = Type.Small)
                     }
                     Icon(Glyph.Chevron, null, Modifier.size(18.dp), tint = Color.White)
                 }

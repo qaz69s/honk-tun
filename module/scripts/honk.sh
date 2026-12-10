@@ -83,6 +83,33 @@ net_up() {
   log "routing up ($APP_MODE, ipv6=$IPV6, tether=$TETHER)"
 }
 
+# global.bootstrap_resolver of config.dae as an ip:port list for --dns (only resolves node server hostnames);
+# settings.conf DNS= when the config has none usable.
+boot_dns() {
+  awk -v q="'" '
+    { line = $0; sub(/#.*/, "", line) }
+    depth == 0 && line ~ /^[ \t]*global[ \t]*\{/ { g = 1 }
+    g && depth == 1 && line ~ /^[ \t]*bootstrap_resolver[ \t]*:/ {
+      v = line; sub(/^[^:]*:/, "", v); gsub(q, "", v); gsub(/["} \t]/, "", v); print v; exit
+    }
+    { o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); depth += o - c; if (depth <= 0) { depth = 0; g = 0 } }
+  ' "$HONK_DIR/config.dae" 2>/dev/null
+}
+
+dns_arg() {
+  out=""
+  for r in $(boot_dns | tr ',' ' '); do
+    r=${r#*://}; r=${r%%/*}
+    case "$r" in
+      \[*\]:*|[0-9]*.*.*.*:*) ;;
+      [0-9]*.*.*.*) r="$r:53" ;;
+      *) continue ;;
+    esac
+    out="${out:+$out,}$r"
+  done
+  echo "${out:-$DNS}"
+}
+
 net_down() {
   for f in 4 6; do
     for p in $P_BYPASS $P_MARK $P_APP $P_TUN $P_END; do
@@ -99,10 +126,11 @@ net_down() {
 supervise() {
   rm -f "$STOPF"
   while [ ! -f "$STOPF" ]; do
-    log "starting honk-tund"
+    dns=$(dns_arg)
+    log "starting honk-tund (dns $dns)"
     "$BIN" --config "$HONK_DIR/config.dae" --data-dir "$HONK_DIR/data" \
       --tun "$TUN" --mtu "$MTU" --mark "$MARK" --api "$API" --secret "$SECRET" \
-      --dns "$DNS" >> "$LOG" 2>&1 &
+      --dns "$dns" >> "$LOG" 2>&1 &
     dpid=$!
     echo $dpid > "$RUN/daemon.pid"
     i=0

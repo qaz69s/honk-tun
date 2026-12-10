@@ -22,4 +22,4 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm_recursive "$HONK_DIR" 0 0 0755 0600
 
-ui_print "- 安装完成。请编辑 $HONK_DIR/config.dae 填入订阅，然后重启或在模块里点「操作」。"
+ui_print "- 安装完成。在 Honk Box 的 设置 → 配置 里填配置链接，或编辑 $HONK_DIR/config.dae。"

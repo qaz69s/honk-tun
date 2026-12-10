@@ -91,20 +91,20 @@ private fun Field(label: String, value: String, hint: String, onChange: (String)
     }
 }
 
-/** Name + URL dialog shared by 订阅管理 and 配置订阅. */
+/** The config-URL dialog. */
 @Composable
-private fun NameUrlDialog(title: String, name0: String, url0: String, nameHint: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+private fun UrlDialog(url0: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     val ctx = LocalContext.current
-    var name by remember { mutableStateOf(name0) }
     var url by remember { mutableStateOf(url0) }
-    val urlOk = url.trim().let { it.startsWith("http://") || it.startsWith("https://") }
+    val t = url.trim()
+    val urlOk = t.isEmpty() || t.startsWith("http://") || t.startsWith("https://")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("配置链接", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Field("名称", name, nameHint, { name = it })
-                SpacerH(12.dp)
+                Text("填一个能下载完整配置文件的链接（不是节点订阅）。", color = Gray, fontSize = 12.sp)
+                SpacerH(10.dp)
                 Field("链接", url, "https://…", { url = it }) {
                     Text(
                         "粘贴",
@@ -115,10 +115,10 @@ private fun NameUrlDialog(title: String, name0: String, url0: String, nameHint: 
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                if (url.isNotBlank() && !urlOk) Text("链接要以 http:// 或 https:// 开头", color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                if (!urlOk) Text("链接要以 http:// 或 https:// 开头", color = Red, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
         },
-        confirmButton = { TextButton({ onSave(name.trim(), url.trim()) }, enabled = urlOk) { Text("确定", color = if (urlOk) Orange else Gray) } },
+        confirmButton = { TextButton({ onSave(t) }, enabled = urlOk) { Text("保存", color = if (urlOk) Orange else Gray) } },
         dismissButton = { TextButton(onDismiss) { Text("取消", color = Gray) } },
         containerColor = Color.White,
     )
@@ -134,142 +134,6 @@ private fun Confirm(title: String, text: String, ok: String = "确定", onDismis
         dismissButton = { TextButton(onDismiss) { Text("取消", color = Gray) } },
         containerColor = Color.White,
     )
-}
-
-@Composable
-private fun ResultLine(text: String, ok: Boolean) {
-    if (text.isBlank()) return
-    Text(text, color = if (ok) Green else Red, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-}
-
-@Composable
-private fun BottomAction(text: String, enabled: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    PrimaryButton(text, modifier.navigationBarsPadding().padding(Dim.Page), enabled = enabled || busy, busy = busy, onClick = onClick)
-}
-
-// ======================= 订阅管理 =======================
-
-@Composable
-fun SubsScreen(vm: AppVm, onBack: () -> Unit) {
-    val items = remember { mutableStateListOf<SubEntry>() }
-    var loaded by remember { mutableStateOf(false) }
-    var dirty by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Int?>(null) } // -1 = new
-    var leave by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<ConfigPull.Result?>(null) }
-
-    LaunchedEffect(Unit) {
-        vm.loadSubs()
-        items.clear()
-        items.addAll(vm.subEntries)
-        loaded = true
-        vm.loadProviders()
-    }
-    val back: () -> Unit = {
-        if (dirty) {
-            leave = true
-        } else {
-            onBack()
-        }
-    }
-    BackHandler(enabled = dirty) { leave = true }
-
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dim.Page).padding(bottom = 110.dp)) {
-            SubHeader("订阅管理", back)
-            Text("写在 config.dae 的 subscription { } 里；保存时只改这一段，旧文件备份为 config.dae.bak，然后重启 honk。", color = Gray, fontSize = 12.sp)
-            SpacerH(12.dp)
-
-            if (!loaded) EmptyCard("正在读取 config.dae…")
-            else if (items.isEmpty()) EmptyCard("还没有订阅，点下面「添加订阅」")
-            items.forEachIndexed { i, e ->
-                val placeholder = "example.com" in e.url
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
-                        .clickable { editing = i }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(e.name.ifBlank { "（未命名）" }, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            if (placeholder) {
-                                SpacerW(6.dp)
-                                Tag("示例", OrangeSoft, Orange)
-                            }
-                        }
-                        Text(e.url, color = Gray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Box(Modifier.size(Dim.IconButton).clip(RoundedCornerShape(20.dp)).clickable { items.removeAt(i); dirty = true }, contentAlignment = Alignment.Center) {
-                        Icon(Glyph.Close, "删除", Modifier.size(18.dp), tint = Gray)
-                    }
-                }
-            }
-            SpacerH(8.dp)
-            Pill("＋ 添加订阅", Modifier.fillMaxWidth(), enabled = loaded) { editing = -1 }
-            result?.let { ResultLine(it.message, it.ok) }
-            SpacerH(16.dp)
-
-            val subs = vm.providers.filter { it.kind == "subscription" }
-            BentoCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("更新订阅", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        val last = subs.mapNotNull { it.updatedAt }.maxOrNull()
-                        val err = subs.firstOrNull { it.error != null }?.error
-                        Text(
-                            when {
-                                !vm.apiOk && subs.isEmpty() -> "引擎未运行"
-                                subs.isEmpty() -> "引擎里没有订阅"
-                                err != null -> "上次更新 ${agoCn(last)} · 出错：${err.take(40)}"
-                                else -> "上次更新 ${agoCn(last)} · ${subs.sumOf { it.nodeCount }} 个节点"
-                            },
-                            color = Gray,
-                            fontSize = 12.sp,
-                            maxLines = 2,
-                        )
-                    }
-                    Pill("更新", primary = true, busy = vm.updatingSubs) { vm.updateSubscriptions() }
-                }
-            }
-        }
-        BottomAction("保存并重启", dirty, vm.cfgBusy, Modifier.align(Alignment.BottomCenter)) {
-            vm.saveSubs(items.toList()) { r ->
-                result = r
-                if (r.ok) {
-                    dirty = false
-                    items.clear()
-                    items.addAll(vm.subEntries)
-                }
-            }
-        }
-    }
-
-    editing?.let { idx ->
-        val e = items.getOrNull(idx)
-        NameUrlDialog(
-            if (e == null) "添加订阅" else "编辑订阅",
-            e?.name ?: "",
-            e?.url?.takeUnless { "example.com" in it } ?: "",
-            "例如 my_sub（字母/数字/下划线）",
-            onDismiss = { editing = null },
-        ) { name, url ->
-            var tag = DaeSubs.cleanName(name)
-            if (tag.isEmpty()) {
-                var n = items.size + 1
-                while (items.any { it.name == "sub$n" }) n++
-                tag = "sub$n"
-            }
-            if (e == null) {
-                items.removeAll { "example.com" in it.url }
-                items.add(SubEntry(tag, url))
-            } else {
-                items[idx] = SubEntry(tag, url)
-            }
-            dirty = true
-            editing = null
-        }
-    }
-    if (leave) Confirm("放弃修改？", "订阅的改动还没保存。", "放弃", { leave = false }) { onBack() }
 }
 
 // ======================= 配置编辑器 =======================
@@ -288,17 +152,17 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
     val dirty = original != null && value.text != original
 
     suspend fun reload() {
-        val t = vm.readConfig()
+        val t = vm.readSource()
         original = t
         value = TextFieldValue(t ?: "")
         hasBak = vm.hasBackup()
-        if (t == null) message = "读不到 config.dae（需要 Root）" to false
+        if (t == null) message = "读不到配置文件（需要 Root）" to false
     }
     LaunchedEffect(Unit) { reload() }
     BackHandler(enabled = dirty) { ask = "leave" }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = Dim.Page)) {
-        SubHeader("配置编辑器", { if (dirty) ask = "leave" else onBack() }) {
+        SubHeader("编辑配置", { if (dirty) ask = "leave" else onBack() }) {
             Pill(if (wrap) "自动换行" else "不换行") { wrap = !wrap }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -372,17 +236,17 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
     }
 
     when (ask) {
-        "leave" -> Confirm("放弃修改？", "config.dae 的改动还没保存。", "放弃", { ask = null }) { onBack() }
-        "reload" -> Confirm("还原？", "丢掉编辑器里的改动，重新读取磁盘上的 config.dae。", "还原", { ask = null }) { scope.launch { reload(); issues = emptyList(); message = null } }
-        "backup" -> Confirm("恢复备份？", "用 config.dae.bak 覆盖当前配置并重启 honk（当前文件会变成新的 .bak）。", "恢复", { ask = null }) {
+        "leave" -> Confirm("放弃修改？", "配置的改动还没保存。", "放弃", { ask = null }) { onBack() }
+        "reload" -> Confirm("还原？", "丢掉这次的改动，重新读取已保存的配置。", "还原", { ask = null }) { scope.launch { reload(); issues = emptyList(); message = null } }
+        "backup" -> Confirm("恢复备份？", "换回上一次保存的配置并重启 honk。", "恢复", { ask = null }) {
             vm.restoreBackup { r ->
                 message = r.message to r.ok
                 scope.launch { reload() }
             }
         }
-        "save" -> Confirm("保存并重启？", "先校验，再把旧文件备份为 config.dae.bak，写入后重启 honk。", "保存", { ask = null }) {
+        "save" -> Confirm("保存并重启？", "会自动覆写成手机能用的版本，校验通过后保存并重启 honk。旧配置会留一份备份。", "保存", { ask = null }) {
             vm.applyConfig(value.text) { r ->
-                message = r.message to r.ok
+                message = (r.message + (r.override?.let { o -> overrideSummary(o.changes, o.warnings) } ?: "")) to r.ok
                 issues = r.issues
                 if (r.ok) scope.launch { reload() }
             }
@@ -390,110 +254,84 @@ fun EditorScreen(vm: AppVm, onBack: () -> Unit) {
     }
 }
 
-// ======================= 配置订阅 =======================
+/** "\n已覆写：…" lines for a result message; empty when nothing was changed. */
+internal fun overrideSummary(changes: List<String>, warnings: List<String>): String = buildString {
+    changes.forEach { append("\n· ").append(it) }
+    warnings.forEach { append("\n⚠ ").append(it) }
+}
 
+// ======================= 设置 · 配置 =======================
+
+/**
+ * The config card at the top of 设置: the config URL, update now / auto update, import, edit, and what the
+ * last update did (time, success, what the 覆写 changed).
+ */
 @Composable
-fun ConfigSubScreen(vm: AppVm, onBack: () -> Unit) {
+fun ConfigCard(vm: AppVm, enabled: Boolean, openEditor: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<Int?>(null) }
-    var askPull by remember { mutableStateOf(false) }
+    var editUrl by remember { mutableStateOf(false) }
     var imported by remember { mutableStateOf<String?>(null) }
-    var importMsg by remember { mutableStateOf<ConfigPull.Result?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
             }
-            if (text == null) importMsg = ConfigPull.Result(false, "读不了这个文件")
-            else if (text.length > ConfigPull.MAX_BYTES) importMsg = ConfigPull.Result(false, "文件超过 8 MB")
-            else imported = text.removePrefix("\uFEFF")
+            when {
+                text == null -> vm.toast = "读不了这个文件"
+                text.length > ConfigPull.MAX_BYTES -> vm.toast = "文件超过 8 MB"
+                else -> imported = text.removePrefix("\uFEFF")
+            }
         }
     }
-    val list = vm.cfgSubs
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Dim.Page).padding(bottom = 40.dp).navigationBarsPadding()) {
-        SubHeader("配置订阅", onBack)
-        Text("订阅一个返回完整 dae 配置的链接。拉取后会校验、把当前 config.dae 备份为 .bak，再写入并重启 honk。", color = Gray, fontSize = 12.sp)
-        SpacerH(12.dp)
-
-        if (list.isEmpty()) EmptyCard("还没有配置订阅")
-        list.forEachIndexed { i, s ->
-            val on = i == vm.cfgActive
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
-                    .clickable { vm.setCfgSubs(list, i) }.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioDot(on)
-                SpacerW(12.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(s.name.ifBlank { "配置 ${i + 1}" }, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(s.url, color = Gray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text("编辑", Modifier.clip(RoundedCornerShape(12.dp)).clickable { editing = i }.padding(8.dp), color = Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).clickable {
-                        val next = list.toMutableList().also { it.removeAt(i) }
-                        vm.setCfgSubs(next, if (vm.cfgActive >= i) (vm.cfgActive - 1).coerceAtLeast(0) else vm.cfgActive)
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Glyph.Close, "删除", Modifier.size(16.dp), tint = Gray) }
+    BentoCard(Modifier.fillMaxWidth(), padding = 0.dp) {
+        NavRow("配置链接", vm.cfgUrl.ifBlank { "点这里填写配置文件的下载链接" }, if (vm.cfgUrl.isBlank()) "未设置" else null, enabled = enabled) { editUrl = true }
+        Column(Modifier.padding(start = Dim.RowPadH, end = Dim.RowPadH, bottom = 12.dp)) {
+            val status = when {
+                vm.cfgStatusTime == 0L -> "还没有更新过"
+                else -> "上次更新 ${agoCn(vm.cfgStatusTime)} · " + (if (vm.cfgStatusOk) "成功" else "失败")
             }
-        }
-        SpacerH(8.dp)
-        Pill("＋ 添加配置链接", Modifier.fillMaxWidth()) { editing = -1 }
-        SpacerH(16.dp)
-
-        BentoCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("拉取", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("上次拉取：${if (vm.cfgLastTime == 0L) "从未" else agoCn(vm.cfgLastTime)}", color = Gray, fontSize = 12.sp)
-                }
-                Pill("拉取并应用", primary = true, busy = vm.cfgBusy, enabled = list.isNotEmpty()) { askPull = true }
+            Text(status, color = if (vm.cfgStatusTime == 0L) Gray else if (vm.cfgStatusOk) Green else Red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (vm.cfgStatusTime != 0L && vm.cfgStatusMsg.isNotBlank()) {
+                Text(vm.cfgStatusMsg, color = Gray, fontSize = Type.Small, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            ResultLine(vm.cfgLastResult, vm.cfgLastOk)
-            SpacerH(14.dp)
-            Label("自动更新")
-            SpacerH(8.dp)
+            if (vm.cfgChanges.isNotEmpty() || vm.cfgWarnings.isNotEmpty()) {
+                SpacerH(8.dp)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Beige).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text("为了在手机上运行，自动覆写了：", color = Ink, fontSize = Type.Small, fontWeight = FontWeight.Bold)
+                    if (vm.cfgChanges.isEmpty()) Text("· 无需改动", color = Gray, fontSize = Type.Small)
+                    vm.cfgChanges.forEach { Text("· $it", color = Gray, fontSize = Type.Small) }
+                    vm.cfgWarnings.forEach { Text("⚠ $it", color = Amber, fontSize = Type.Small) }
+                }
+            }
+            SpacerH(10.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("立即更新", Modifier.weight(1f), primary = true, enabled = enabled && vm.cfgUrl.isNotBlank(), busy = vm.cfgBusy) { vm.pullConfig(force = true) }
+                Pill("从文件导入", Modifier.weight(1f), enabled = enabled && !vm.cfgBusy) { picker.launch(arrayOf("*/*")) }
+            }
+            SpacerH(12.dp)
+            Text("自动更新", color = Gray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            SpacerH(6.dp)
             val hours = listOf(0, 6, 24)
-            Segmented(listOf("关闭", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0)) { vm.changeCfgInterval(hours[it]) }
-            SpacerH(8.dp)
-            Text("后台定时拉取（WorkManager，需联网）；打开 App 时若已错过也会补拉。内容没变就不重启。", color = Gray, fontSize = 11.sp)
+            Segmented(listOf("关", "每 6 小时", "每 24 小时"), hours.indexOf(vm.cfgInterval).coerceAtLeast(0), enabled = enabled && vm.cfgUrl.isNotBlank()) { vm.changeCfgInterval(hours[it]) }
         }
-        SpacerH(12.dp)
-
-        BentoCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("从文件导入", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("选一个 .dae 文件替换 config.dae", color = Gray, fontSize = 12.sp)
-                }
-                Pill("选择文件", enabled = !vm.cfgBusy) { picker.launch(arrayOf("*/*")) }
-            }
-            importMsg?.let { ResultLine(it.message, it.ok) }
-        }
+        InsetDivider()
+        NavRow("编辑配置", "直接修改配置文件，保存后自动覆写并重启", null, enabled = enabled, onClick = openEditor)
     }
+    SpacerH(Dim.Gap)
 
-    editing?.let { idx ->
-        val s = list.getOrNull(idx)
-        NameUrlDialog(if (s == null) "添加配置链接" else "编辑配置链接", s?.name ?: "", s?.url ?: "", "例如 机场配置", { editing = null }) { name, url ->
-            val item = ConfigSub(name, url)
-            if (s == null) vm.setCfgSubs(list + item, if (list.isEmpty()) 0 else vm.cfgActive)
-            else vm.setCfgSubs(list.toMutableList().also { it[idx] = item }, vm.cfgActive)
-            editing = null
-        }
-    }
-    if (askPull) {
-        val cur = list.getOrNull(vm.cfgActive)
-        Confirm("拉取并应用？", "下载「${cur?.name?.ifBlank { null } ?: cur?.url ?: ""}」，覆盖当前 config.dae（旧文件备份为 config.dae.bak）并重启 honk。", "拉取", { askPull = false }) {
-            vm.pullConfig(force = true)
+    if (editUrl) {
+        UrlDialog(vm.cfgUrl, { editUrl = false }) { url ->
+            editUrl = false
+            val changed = url != vm.cfgUrl
+            vm.setCfgUrl(url)
+            if (changed && url.isNotBlank()) vm.pullConfig(force = true)
         }
     }
     imported?.let { text ->
-        Confirm("导入这个配置？", "共 ${text.lines().size} 行。会覆盖当前 config.dae（旧文件备份为 config.dae.bak）并重启 honk。", "导入", { imported = null }) {
-            vm.applyConfig(text) { importMsg = it }
+        Confirm("导入这个配置？", "共 ${text.lines().size} 行。会替换当前配置（留一份备份），自动覆写成手机能用的版本后重启 honk。", "导入", { imported = null }) {
+            vm.applyConfig(text)
         }
     }
 }
