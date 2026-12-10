@@ -50,9 +50,10 @@ import kotlinx.coroutines.launch
 // ======================= 设置 =======================
 
 @Composable
-fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
+fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit, openSubs: () -> Unit, openConfigSub: () -> Unit, openEditor: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.refreshStatus()
+        vm.loadSubs()
         vm.loadProviders()
     }
     var showDns by remember { mutableStateOf(false) }
@@ -77,34 +78,14 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
             SpacerH(12.dp)
         }
 
-        // 订阅
-        val subs = vm.providers.filter { it.kind == "subscription" }
-        BentoCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("订阅", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    val last = subs.mapNotNull { it.updatedAt }.maxOrNull()
-                    val err = subs.firstOrNull { it.error != null }?.error
-                    Text(
-                        when {
-                            !vm.apiOk && subs.isEmpty() -> "引擎未运行"
-                            subs.isEmpty() -> "config.dae 里没有订阅"
-                            err != null -> "上次更新 ${agoCn(last)} · 出错：${err.take(40)}"
-                            else -> "上次更新 ${agoCn(last)} · ${subs.sumOf { it.nodeCount }} 个节点"
-                        },
-                        color = Gray,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                    )
-                }
-                Box(
-                    Modifier.clip(RoundedCornerShape(14.dp)).background(OrangeSoft).clickable(enabled = !vm.updatingSubs) { vm.updateSubscriptions() }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                ) {
-                    if (vm.updatingSubs) CircularProgressIndicator(Modifier.size(18.dp), color = Orange, strokeWidth = 2.dp)
-                    else Text("更新", color = Orange, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
-            }
+        // 配置
+        BentoCard(Modifier.fillMaxWidth(), padding = 0.dp) {
+            val subCount = vm.subEntries.count { "example.com" !in it.url }
+            NavRow("订阅管理", if (!vm.subsLoaded) null else if (subCount == 0) "未添加" else "$subCount 个", enabled = rooted, onClick = openSubs)
+            InsetDivider()
+            NavRow("配置订阅", vm.cfgSubs.getOrNull(vm.cfgActive)?.let { it.name.ifBlank { "已设置" } } ?: "未设置", enabled = rooted, onClick = openConfigSub)
+            InsetDivider()
+            NavRow("配置编辑器", "config.dae", enabled = rooted, onClick = openEditor)
         }
         SpacerH(12.dp)
 
@@ -169,10 +150,10 @@ fun SettingsScreen(vm: AppVm, openApps: () -> Unit, openLogs: () -> Unit) {
 }
 
 @Composable
-private fun InsetDivider() = Box(Modifier.padding(horizontal = 18.dp)) { Divider() }
+internal fun InsetDivider() = Box(Modifier.padding(horizontal = 18.dp)) { Divider() }
 
 @Composable
-private fun NavRow(title: String, value: String?, enabled: Boolean = true, chevron: Boolean = true, onClick: () -> Unit) {
+internal fun NavRow(title: String, value: String?, enabled: Boolean = true, chevron: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,7 +173,7 @@ private fun SwitchRow(title: String, checked: Boolean, enabled: Boolean, onChang
 }
 
 @Composable
-private fun SubHeader(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
+internal fun SubHeader(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(Glyph.Back, Color.White, Ink, 46.dp, onClick = onBack)
         Text(title, Modifier.weight(1f).padding(start = 14.dp), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Black)

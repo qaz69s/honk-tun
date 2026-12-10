@@ -55,4 +55,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    // 配置订阅的后台定时拉取
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
 }

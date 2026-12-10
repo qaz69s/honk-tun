@@ -42,6 +42,9 @@ cargo ndk -t arm64-v8a --platform 31 build --release --bin honk-tund
 - 节点：按策略组切换节点、一键测速（honk `/api/v1/probes`）
 - 连接：活动连接列表，可按代理/直连筛选、单条关闭
 - 设置：更新订阅、分应用代理（黑/白名单，改完自动重启）、热点共享、IPv6、开机自启（`/data/adb/honk/no_autostart`）、日志
+- 订阅管理：增删改 `config.dae` 里 `subscription { }` 的链接（支持粘贴），保存时只改这一段，旧文件备份为 `config.dae.bak` 并重启；首页在只有示例链接时提示添加
+- 配置订阅：保存一个或多个「完整 dae 配置」链接，选一个拉取 → 校验（引擎在跑时用 `/api/v1/config/validate`）→ 备份 → 写入 → 重启；可设每 6/24 小时自动拉取（WorkManager，内容没变不重启），链接同步写到 `/data/adb/honk/config_sub.conf`（`CONFIG_URL` / `CONFIG_SUB_INTERVAL`）；也可从本地文件导入
+- 配置编辑器：等宽全文编辑 `config.dae`（行号、换行开关），校验 / 保存并重启 / 还原 / 恢复备份，校验错误显示行号
 - 需要 Root 授权；数据来自 honk-tund 的 native API（`settings.conf` 里的 `API` / `SECRET`）
 
 > ⚠️ App 只在 CI 里编译通过，还没有在真机上跑过。

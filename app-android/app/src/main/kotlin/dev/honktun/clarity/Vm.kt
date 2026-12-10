@@ -319,6 +319,146 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- config.dae: subscriptions, editor, 配置订阅 ----
+
+    private val cfgStore = ConfigSubStore(app)
+
+    var subEntries by mutableStateOf<List<SubEntry>>(emptyList())
+    var subsLoaded by mutableStateOf(false)
+    var subsPlaceholder by mutableStateOf(false)
+    var cfgBusy by mutableStateOf(false)
+
+    var cfgSubs by mutableStateOf(cfgStore.list)
+    var cfgActive by mutableStateOf(cfgStore.active)
+    var cfgInterval by mutableStateOf(cfgStore.interval)
+    var cfgLastTime by mutableStateOf(cfgStore.lastTime)
+    var cfgLastResult by mutableStateOf(cfgStore.lastResult)
+    var cfgLastOk by mutableStateOf(cfgStore.lastOk)
+    private var autoChecked = false
+
+    suspend fun loadSubs() = withContext(Dispatchers.IO) {
+        val text = ConfigFile.read() ?: return@withContext
+        val block = DaeSubs.find(text)
+        subEntries = block?.entries ?: emptyList()
+        subsPlaceholder = block?.placeholderOnly == true
+        subsLoaded = true
+    }
+
+    suspend fun readConfig(path: String = ConfigFile.PATH): String? = withContext(Dispatchers.IO) { ConfigFile.read(path) }
+
+    suspend fun hasBackup(): Boolean = withContext(Dispatchers.IO) { ConfigFile.hasBackup() }
+
+    /** Validation without saving: API when the engine runs, else the offline check. */
+    suspend fun validate(text: String): ValidationResult = withContext(Dispatchers.IO) {
+        if (running) {
+            try {
+                return@withContext api.validateConfig(text)
+            } catch (e: Exception) {
+                if (e is HttpError && e.code == 401) return@withContext ValidationResult(false, listOf(ConfigIssue("error", null, "API 鉴权失败（SECRET 不匹配）")))
+            }
+        }
+        val err = basicConfigCheck(text)
+        ValidationResult(err == null, listOfNotNull(err?.let { ConfigIssue("error", null, it) }, ConfigIssue("info", null, "引擎未运行，只做了基本检查")))
+    }
+
+    /** Validates, backs up, writes config.dae and restarts honk; [done] gets the outcome on the main thread. */
+    fun applyConfig(text: String, done: (ConfigPull.Result) -> Unit = {}) {
+        if (cfgBusy) return
+        cfgBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = ConfigPull.applyConfig(text)
+            afterConfigChange(r)
+            withContext(Dispatchers.Main) { done(r) }
+        }
+    }
+
+    private suspend fun afterConfigChange(r: ConfigPull.Result) {
+        toast = r.message.lineSequence().first()
+        refreshStatus()
+        loadSubs()
+        apiOk = false
+        groups = emptyList()
+        nodes = emptyMap()
+        cfgBusy = false
+    }
+
+    /** Rewrites only the subscription block. */
+    fun saveSubs(entries: List<SubEntry>, done: (ConfigPull.Result) -> Unit = {}) {
+        if (cfgBusy) return
+        cfgBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = ConfigFile.read()
+            val r = if (text == null) ConfigPull.Result(false, "读不到 config.dae") else ConfigPull.applyConfig(DaeSubs.replace(text, entries))
+            afterConfigChange(r)
+            withContext(Dispatchers.Main) { done(r) }
+        }
+    }
+
+    fun restoreBackup(done: (ConfigPull.Result) -> Unit = {}) {
+        if (cfgBusy) return
+        cfgBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val out = ConfigFile.restoreBackup()
+            val r = if (out.code != 0) {
+                ConfigPull.Result(false, "恢复失败：" + out.text.takeLast(80))
+            } else {
+                Root.control("restart")
+                if (Root.status().state == RootState.Running) ConfigPull.Result(true, "已恢复备份并重启") else ConfigPull.Result(false, "已恢复备份，但 honk 没能启动")
+            }
+            afterConfigChange(r)
+            withContext(Dispatchers.Main) { done(r) }
+        }
+    }
+
+    private fun syncCfg() {
+        cfgSubs = cfgStore.list
+        cfgActive = cfgStore.active
+        cfgInterval = cfgStore.interval
+        cfgLastTime = cfgStore.lastTime
+        cfgLastResult = cfgStore.lastResult
+        cfgLastOk = cfgStore.lastOk
+    }
+
+    private fun mirrorCfg() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (state == RootState.Running || state == RootState.Stopped) cfgStore.mirror()
+        }
+    }
+
+    fun setCfgSubs(list: List<ConfigSub>, active: Int) {
+        cfgStore.list = list
+        cfgStore.active = active.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        syncCfg()
+        mirrorCfg()
+    }
+
+    fun setCfgInterval(hours: Int) {
+        cfgStore.interval = hours
+        ConfigPull.schedule(getApplication<Application>(), hours)
+        syncCfg()
+        mirrorCfg()
+    }
+
+    fun pullConfig(force: Boolean = true) {
+        if (cfgBusy) return
+        cfgBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = ConfigPull.pull(cfgStore, force)
+            syncCfg()
+            afterConfigChange(r)
+        }
+    }
+
+    /** On app open: catch up when the periodic pull has fallen an hour behind (WorkManager may be deferred by the system). */
+    fun autoPullIfDue() {
+        if (autoChecked) return
+        autoChecked = true
+        val h = cfgStore.interval
+        if (h <= 0 || cfgStore.current() == null) return
+        ConfigPull.schedule(getApplication<Application>(), h)
+        if (System.currentTimeMillis() - cfgStore.lastTime > (h + 1) * 3_600_000L) pullConfig(force = false)
+    }
+
     // ---- installed apps ----
 
     suspend fun loadApps() = withContext(Dispatchers.IO) {

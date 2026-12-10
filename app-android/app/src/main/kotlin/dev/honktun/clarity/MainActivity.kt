@@ -54,7 +54,7 @@ enum class Tab(val icon: ImageVector, val label: String) {
     Settings(Glyph.Gear, "设置"),
 }
 
-enum class Sub { None, Logs, Apps }
+enum class Sub { None, Logs, Apps, Subs, Editor, ConfigSub }
 
 @Composable
 fun ClarityApp(vm: AppVm = viewModel()) {
@@ -62,7 +62,10 @@ fun ClarityApp(vm: AppVm = viewModel()) {
     var sub by rememberSaveable { mutableStateOf(Sub.None) }
     val ctx = LocalContext.current
 
-    LaunchedEffect(Unit) { vm.refreshStatus() }
+    LaunchedEffect(Unit) {
+        vm.refreshStatus()
+        vm.autoPullIfDue()
+    }
     LaunchedEffect(vm.toast) {
         vm.toast?.let {
             Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show()
@@ -77,12 +80,22 @@ fun ClarityApp(vm: AppVm = viewModel()) {
             when (sub) {
                 Sub.Logs -> LogsScreen(vm) { sub = Sub.None }
                 Sub.Apps -> AppsScreen(vm) { sub = Sub.None }
+                Sub.Subs -> SubsScreen(vm) { sub = Sub.None }
+                Sub.Editor -> EditorScreen(vm) { sub = Sub.None }
+                Sub.ConfigSub -> ConfigSubScreen(vm) { sub = Sub.None }
                 Sub.None -> {
                     when (tab) {
-                        Tab.Home -> HomeScreen(vm) { sub = Sub.Logs }
+                        Tab.Home -> HomeScreen(vm, openLogs = { sub = Sub.Logs }, openSubs = { sub = Sub.Subs })
                         Tab.Nodes -> NodesScreen(vm)
                         Tab.Conns -> ConnsScreen(vm)
-                        Tab.Settings -> SettingsScreen(vm, openApps = { sub = Sub.Apps }, openLogs = { sub = Sub.Logs })
+                        Tab.Settings -> SettingsScreen(
+                            vm,
+                            openApps = { sub = Sub.Apps },
+                            openLogs = { sub = Sub.Logs },
+                            openSubs = { sub = Sub.Subs },
+                            openConfigSub = { sub = Sub.ConfigSub },
+                            openEditor = { sub = Sub.Editor },
+                        )
                     }
                     BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
                 }

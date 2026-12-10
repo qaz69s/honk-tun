@@ -50,9 +50,10 @@ private val Bottom = 120.dp
 // ======================= 首页 =======================
 
 @Composable
-fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
+fun HomeScreen(vm: AppVm, openLogs: () -> Unit, openSubs: () -> Unit) {
     Polling(1000) { if (vm.state != RootState.NoRoot && vm.state != RootState.NoModule) vm.pollHome() }
     Polling(5000) { vm.refreshStatus() }
+    LaunchedEffect(vm.state) { if ((vm.state == RootState.Running || vm.state == RootState.Stopped) && !vm.subsLoaded) vm.loadSubs() }
 
     val t = vm.traffic
     val overline = buildString {
@@ -71,6 +72,19 @@ fun HomeScreen(vm: AppVm, openLogs: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = Bottom)) {
         Header(overline, "Honk Box") { RoundButton(Glyph.Doc, Ink, Color.White, 48.dp, onClick = openLogs) }
+
+        if (vm.subsPlaceholder) {
+            BentoCard(Modifier.fillMaxWidth(), color = Orange, onClick = openSubs) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("还没有订阅，点这里添加", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("config.dae 里还是示例链接", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                    }
+                    Icon(Glyph.Chevron, null, Modifier.size(20.dp), tint = Color.White)
+                }
+            }
+            SpacerH(12.dp)
+        }
 
         Row(Modifier.fillMaxWidth().height(224.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PowerCard(vm, Modifier.weight(1f).fillMaxHeight())
